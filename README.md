@@ -22,7 +22,7 @@ Analyzed 36 reviews for Larkspur Sleep Co.
 
 ### Try it in your browser
 
-`web/index.html` is a standalone app version: drop in a reviews CSV or a post-purchase survey export and it runs the same analysis live, with no install and no server (your file never leaves the page). It opens with two demos: the Larkspur sample reviews and a real, anonymized client survey.
+`web/index.html` is a standalone app version: drop in a reviews CSV or a post-purchase survey export and it runs the same analysis live, with no install and no server (your file never leaves the page). It opens with demos built on the fictional Larkspur brand: sample reviews and a sample post-purchase survey.
 
 To host it for free, turn on **GitHub Pages** (Settings → Pages → Deploy from a branch → `main` / `(root)`). The app will be live at `https://<your-username>.github.io/consumer-insight-agent/web/`. To run it locally: `python -m http.server -d web`, then open http://localhost:8000.
 
