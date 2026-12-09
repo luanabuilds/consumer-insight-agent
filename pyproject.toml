@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "consumer-insight-agent"
+version = "0.1.0"
+description = "Turn public customer reviews into marketing insights: pain points, motivations, objections, sentiment, segments and messaging territories."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Luana" }]
+dependencies = [
+  "pandas>=2.0",
+  "scikit-learn>=1.3",
+  "vaderSentiment>=3.3",
+]
+
+[project.optional-dependencies]
+llm = ["anthropic>=0.40"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+cia = "consumer_insight_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
