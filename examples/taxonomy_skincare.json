@@ -1,0 +1,25 @@
+{
+  "pain_points": {
+    "Breakouts / irritation": ["broke me out", "breakout", "breakouts", "irritation", "irritated", "rash", "burning", "stinging", "redness"],
+    "Texture / feel": ["greasy", "sticky", "oily", "heavy", "pilling", "pills under makeup"],
+    "Scent": ["smell", "scent", "fragrance", "perfume"],
+    "Packaging": ["pump broke", "leaked", "leaking", "packaging", "dropper"],
+    "Price / value": ["expensive", "overpriced", "not worth", "tiny bottle", "runs out fast"],
+    "Shipping & delivery": ["shipping", "delivery", "arrived late", "never arrived"]
+  },
+  "motivations": {
+    "Clear skin": ["acne", "clear skin", "blemishes", "spots"],
+    "Anti-aging": ["fine lines", "wrinkles", "aging", "firmer"],
+    "Glow / radiance": ["glow", "glowy", "radiant", "dewy", "dull skin"],
+    "Sensitive skin": ["sensitive skin", "gentle", "eczema", "rosacea"],
+    "Clean ingredients": ["natural", "clean", "non-toxic", "fragrance free", "vegan", "cruelty free"],
+    "Social proof": ["tiktok", "instagram", "recommended", "dermatologist", "esthetician"]
+  },
+  "objections": {
+    "Price hesitation": ["hesitant", "price", "worth it", "on sale", "discount"],
+    "Skepticism / trust": ["skeptical", "doubt", "gimmick", "didn't believe"],
+    "Risk / commitment": ["guarantee", "money back", "return policy", "sample size"],
+    "Fit uncertainty": ["oily skin", "dry skin", "combination skin", "not sure if"],
+    "Adjustment period": ["purging", "purge", "first week", "getting used"]
+  }
+}

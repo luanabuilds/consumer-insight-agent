@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consumer Insight Agent</title>
+<meta name="claude:search" content="A research tool that turns customer reviews and post-purchase survey exports into a creative brief. Upload a CSV or open a demo to see purchase motivations, objections, pain points, sentiment, audience segments and ranked messaging territories. Clean analyst-workbench look with highlighted customer quotes, bar charts and a channel heatmap.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Plan: an analyst's workbench. Cool mineral grey, ink-blue type, one cobalt accent; customer language is marked with a highlighter (the one bold move). Layout: sticky source bar, then summary → three lenses → segments → territories. */
+:root{--bg:#eef0ee;--panel:#fbfcfa;--ink:#141b2d;--muted:#5d6577;--line:#d8dcd6;--accent:#2b47d6;--mark:#ffe36e;--good:#1f8a5b;--bad:#c2412d;--warn:#b7791f;--display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;--body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1420;--panel:#171e2d;--ink:#e8ebf2;--muted:#98a1b3;--line:#2a3346;--accent:#8ea2ff;--mark:#8a7417;--good:#4cc28d;--bad:#ff7a63;--warn:#e7b04f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1420;--panel:#171e2d;--ink:#e8ebf2;--muted:#98a1b3;--line:#2a3346;--accent:#8ea2ff;--mark:#8a7417;--good:#4cc28d;--bad:#ff7a63;--warn:#e7b04f;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.1}.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+mark{background:linear-gradient(transparent 12%,var(--mark) 12%,var(--mark) 88%,transparent 88%);color:inherit;padding:0 .15em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.top{padding:28px 0 18px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.brandmark{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--muted)}
+.brandmark b{color:var(--accent);font-weight:500}
+header.top h1{font-size:clamp(28px,4.2vw,46px);font-weight:800;letter-spacing:-.02em;max-width:16ch;margin-top:6px}
+header.top h1 mark{padding:0 .1em}
+.lede{color:var(--muted);max-width:52ch;margin:0}
+</style>
+<header class="wrap top">
+  <div>
+    <div class="brandmark"><b>●</b> consumer-insight-agent</div>
+    <h1>Turn customer reviews into a <mark>creative brief</mark>.</h1>
+  </div>
+  <p class="lede">Find out why people buy, what almost stopped them and what to say in your next ads. Open a demo or upload your own CSV. Everything runs in your browser; your file never leaves this page.</p>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-block:10px}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.tabs button{border:0;background:none;padding:6px 14px;border-radius:999px;cursor:pointer;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.sources{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 11px;cursor:pointer;font-size:13px;display:flex;gap:7px;align-items:center}
+.chip[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chip small{font-family:var(--mono);color:var(--muted);font-size:11px}
+.tag{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.upload{border:1px dashed var(--accent);color:var(--accent);background:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13px}
+.actions{display:flex;gap:8px}
+.ghost{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+</style>
+<nav class="bar" aria-label="Data source">
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-reviews" aria-selected="true">Reviews</button>
+      <button role="tab" id="tab-survey" aria-selected="false">Post-purchase survey</button>
+    </div>
+    <div class="sources" id="sources"></div>
+    <div class="actions">
+      <button class="upload" id="uploadBtn">Upload CSV</button>
+      <button class="ghost" id="copyBtn">Copy brief</button>
+    </div>
+    <input type="file" id="file" accept=".csv,.tsv,.txt" hidden>
+  </div>
+</nav>
+
+<style>
+main{padding:22px 0 60px}
+.drop{display:none;position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--accent) 18%,transparent);border:3px dashed var(--accent);align-items:center;justify-content:center;font-family:var(--display);font-size:28px;color:var(--accent)}
+.drop.on{display:flex}
+.mapper{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}
+.mapper.on{display:block}
+.mapper h3{font-size:17px;margin-bottom:4px}
+.mapper p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 16px}
+.mgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.mgrid select,.mgrid input{text-transform:none;letter-spacing:0;font-weight:400;font-size:14px;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:0}
+.mrow{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}
+.err{color:var(--bad);font-size:13px}
+</style>
+<main class="wrap">
+  <div class="drop" id="drop">Drop your CSV to analyze it</div>
+  <section class="mapper" id="mapper" aria-live="polite"></section>
+
+<style>
+.ctx{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-bottom:14px}
+.ctx h2{font-size:26px;font-weight:700}
+.ctx .meta{color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:22px}
+.stat{background:var(--panel);padding:14px 16px;min-width:0}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.stat .v{font-family:var(--display);font-size:26px;font-weight:700;margin-top:4px;line-height:1.15;overflow-wrap:anywhere}
+.stat .v.sm{font-size:18px}
+.stat .s{font-size:12px;color:var(--muted);margin-top:2px}
+.split{display:flex;height:9px;border-radius:5px;overflow:hidden;margin-top:12px;background:var(--line)}
+.split i{display:block}
+.legend{display:flex;gap:10px;font-size:11px;color:var(--muted);margin-top:6px;font-family:var(--mono)}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+  <div class="ctx"><h2 id="ctxTitle">Loading…</h2><span class="meta" id="ctxMeta"></span></div>
+  <div class="stats" id="stats"></div>
+
+<style>
+.sec{margin-top:30px}
+.sech{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.sech h2{font-size:21px}
+.sech p{margin:0;color:var(--muted);font-size:13px}
+.lenses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.lenses{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.card h3{font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 small{font:500 11px var(--mono);color:var(--muted)}
+.card .hint{font-size:12px;color:var(--muted);margin:2px 0 10px}
+.theme{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 2px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.theme:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.theme[aria-expanded="true"]{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.theme .nm{font-weight:600;font-size:14px}
+.theme .ct{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.theme .track{grid-column:1/-1;height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+.theme .track i{display:block;height:100%;border-radius:3px}
+.quotes{border-top:1px dashed var(--line);padding:8px 2px 10px;display:none}
+.quotes.on{display:block}
+.quotes blockquote{margin:6px 0;font-size:13.5px;line-height:1.55}
+.empty{color:var(--muted);font-size:13px;padding:8px 0}
+</style>
+  <section class="sec" id="lensSec"></section>
+
+<style>
+.segs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.seg .size{font-family:var(--display);font-size:30px;font-weight:800;line-height:1;white-space:nowrap}
+.seg .size small{font:500 12px var(--mono);color:var(--muted);margin-left:6px}
+.pill{display:inline-block;font:600 11px var(--body);padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill.good{color:var(--good)}.pill.bad{color:var(--bad)}.pill.mid{color:var(--warn)}.pill.acc{color:var(--accent)}
+.terms{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.terms span{font:12px var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.seg blockquote{margin:0;font-size:13px;color:var(--ink)}
+</style>
+  <section class="sec" id="segSec"></section>
+
+<style>
+.terr{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 14px;padding:16px 0;border-top:1px solid var(--line)}
+.terr:first-of-type{border-top:0}
+.terr .rank{font-family:var(--display);font-size:30px;font-weight:800;color:var(--accent);line-height:1}
+.terr h3{font-size:19px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.terr dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;margin:10px 0 0;font-size:14px}
+.terr dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;font-weight:600;padding-top:2px}
+.terr dd{margin:0}
+@media (max-width:620px){.terr dl{grid-template-columns:1fr}.terr dt{padding-top:6px}}
+.ops{display:grid;gap:8px}
+.op{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px 10px 0;overflow:hidden}
+.op .stripe{align-self:stretch;background:var(--warn)}
+.op.hi .stripe{background:var(--bad)}
+.op .q{font-size:13px;color:var(--muted)}
+</style>
+  <section class="sec" id="terrSec"></section>
+  <section class="sec" id="opsSec"></section>
+
+<style>
+.dists{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.drow{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:3px 10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}
+.drow .t{grid-column:1/-1;height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+.drow .t i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.drow .p{font-family:var(--mono);text-align:right;font-size:12.5px}
+.drow.other{color:var(--muted)}.drow.other .t i{background:var(--muted)}
+.heat{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.heat table{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}
+.heat th,.heat td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line)}
+.heat thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;vertical-align:bottom}
+.heat td.c{font-family:var(--mono);text-align:center}
+.heat td.peak{font-weight:600;box-shadow:inset 0 0 0 2px var(--accent)}
+footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:40px;padding-top:14px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer a{color:var(--accent)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+  <section class="sec" id="surveySec"></section>
+  <footer>
+    <span id="method"></span>
+    <span>Built by Luana · open source: consumer-insight-agent</span>
+  </footer>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script id="sample-reviews" type="text/csv">date,rating,title,review,source
+2026-01-04,5,Finally no neck pain,"I've had neck pain for years and tried so many pillows. Within a week of using this one I wake up without the stiffness. My chiropractor actually noticed the difference.",website
+2026-01-06,5,Worth it,"I was hesitant about the price, honestly it felt like a lot for a pillow. But I sleep better than I have in years and I'm not waking up at 3am anymore. Worth every penny.",website
+2026-01-09,2,Too firm for me,"Too firm for a side sleeper like me. My shoulder ached every morning. The return process was easy at least, customer service was helpful.",website
+2026-01-11,4,Great gift,"Bought this as a Christmas gift for my husband who snores and tosses all night. He says it's the best pillow he's ever had. Took a few nights to get used to it though.",website
+2026-01-15,1,Arrived late and flat,"Shipping took forever, almost three weeks. When it finally arrived it looked nothing like the photos, totally flat and lumpy. Not as advertised.",marketplace
+2026-01-18,5,Skeptical but converted,"I was skeptical because the ads looked too good to be true. Saw it on TikTok a hundred times. Caved and bought it and I'm genuinely sleeping better. Deep sleep every night.",website
+2026-01-22,5,Back pain gone,"My physical therapist recommended a cervical pillow for my back pain and headaches. This one is amazing, no more morning headaches.",website
+2026-01-25,3,Takes adjustment,"The first week was rough, it felt weird and I almost returned it. Getting used to it now and it's okay. Not sure it's worth the money yet.",website
+2026-02-01,2,Smell,"There was a strong chemical smell when I opened it. Had to air it out for days. Sleep is fine but the off-gassing put me off.",marketplace
+2026-02-03,5,Treat yourself,"I decided to treat myself after a rough year. Feels like a luxury hotel pillow. Self care is not just bubble baths!",website
+2026-02-07,4,Good but pricey,"Really comfortable and I sleep through the night now. Expensive though, I waited until it was on sale with a discount code.",website
+2026-02-10,1,Fell apart,"Fell apart after two months. The seam ripped and the filling started coming out. Poor quality for what you pay.",marketplace
+2026-02-12,5,For my mom,"Bought one for my mom's birthday because she has neck pain. She called me the next morning to say she slept better than she has in years. Ordered a second one.",website
+2026-02-15,5,Trial sold me,"The 100 nights to try is what sold me. No risk, and if it didn't work I could send it back. Turns out I didn't need to. No more tossing and turning.",website
+2026-02-19,2,Customer service ignored me,"Had an issue with a missing cover and customer service never responded to my emails. Ignored my email for two weeks. Pillow itself is fine.",website
+2026-02-22,4,Back sleeper approved,"As a back sleeper I wasn't sure which size to get, but the quiz on the site helped. Perfect support for my neck.",website
+2026-02-25,5,Natural materials,"Love that it's made with natural, non-toxic materials. I'm trying to remove synthetic stuff from my bedroom and this checks every box.",website
+2026-03-01,3,It's fine,"It's a nice pillow but I don't see the hype. My old one was fine. Maybe I expected too much from the reviews.",marketplace
+2026-03-04,5,Migraines,"I suffer from migraines and waking up with a headache was my normal. Since switching to this pillow I've had far fewer morning migraines. Doctor recommended a supportive pillow and this is it.",website
+2026-03-08,1,Not worth it,"Overpriced and not worth it. Too thick and it gave me a stiff neck. Return was a hassle with a restocking fee.",marketplace
+2026-03-11,5,Replaced three pillows,"I've tried everything, memory foam, feather, buckwheat. Finally found one that doesn't go flat by morning. This replaced three pillows in my closet.",website
+2026-03-14,4,Influencer made me do it,"Saw it recommended on a podcast and then on Instagram. Read all the reviews before buying. It lives up to the hype, I wake up rested.",website
+2026-03-18,2,Shipping delays,"Delivery was delayed twice and tracking never updated. Pillow is good but the shipping experience was terrible.",website
+2026-03-21,5,Side sleeper heaven,"I'm a side sleeper and was worried it would be too firm. It isn't, the height is perfect and my shoulder pain is gone.",website
+2026-03-25,5,Anniversary present,"Got this as an anniversary gift for my wife. Practical and she loves it. We're buying a second one for me.",website
+2026-03-29,4,Small business,"Happy to support a small business with sustainable packaging. Sleep quality is noticeably better.",website
+2026-04-02,1,Itchy cover,"The cover is itchy and synthetic feeling. Couldn't get comfortable. Looks different from the photos too.",marketplace
+2026-04-05,5,Better mornings,"I used to wake up groggy and stiff. Now I wake up rested and actually have energy in the morning. Never thought a pillow could do that.",website
+2026-04-09,3,Took a while,"Took a few nights to adjust and the first week my neck was sore. Now it's good. Wish they told you about the adjustment period up front.",website
+2026-04-12,5,Money back guarantee,"The money back guarantee made it an easy decision. I was not sure if it would work for my neck pain but it really did.",website
+2026-04-16,2,Too small,"Too small for my bed and runs small compared to a standard pillow. Comfortable enough but the sizing is confusing.",marketplace
+2026-04-20,5,Insomnia relief,"I struggle with insomnia and toss and turn for hours. This hasn't cured it but I fall asleep faster and sleep deeper. Recommended by a friend.",website
+2026-04-24,4,Gift for dad,"Bought it for my dad for his birthday since he complains about his neck constantly. He's a convert. Gift box was a nice touch.",website
+2026-04-28,1,Broke and no refund,"Zipper broke in a month and they refused a refund. Stopped working as a pillow basically. Never buying again.",marketplace
+2026-05-02,5,Upgrade,"Upgrade from my cheap pillow. Didn't believe a pillow could change my sleep, but here we are. I sleep better and my neck pain is gone.",website
+2026-05-06,4,Good investment,"It's an investment but considering how much I spent on massages for my stiff neck it's cheaper in the long run.",website
+</script>
+<script id="sample-survey" type="text/csv">Submitted At,Order Number,Email,How did you first hear about Larkspur?,What most influenced your decision to buy?,What made you decide to buy when you did?,What was your biggest concern before buying?,When did you first hear about Larkspur?,How did you pay?,What's your sleep position?,Anything else you'd like to share?
+09/14/2026 04:28:00,#LS10400,customer0@example.com,Instagram,Influencer or creator content,Neck or back pain got worse,Price,1-3 months ago,Afterpay or Klarna,Back sleeper,
+09/23/2026 12:53:00,#LS10401,customer1@example.com,TikTok,Price or discount,Sale or discount,Whether it would actually work,1-3 months ago,Credit or debit card,Stomach sleeper,Wish it came in a king size
+09/22/2026 10:38:00,#LS10402,customer2@example.com,Facebook,Recommendation from a professional,Buying a gift,Price,1-3 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+11/17/2026 20:10:00,#LS10403,customer3@example.com,TikTok,Influencer or creator content,Ongoing poor sleep,Price,More than 6 months ago,Credit or debit card,Side sleeper,
+11/21/2026 16:59:00,#LS10404,customer4@example.com,,,,,,,,
+10/28/2026 02:47:00,#LS10405,customer5@example.com,Friend or family member,100-night trial,Ongoing poor sleep,Return process,1-3 months ago,PayPal,Back sleeper,
+11/21/2026 03:02:00,#LS10406,customer6@example.com,Friend or family member,100-night trial,Ongoing poor sleep,Price,1-3 months ago,Credit or debit card,Back sleeper,Love it!
+11/12/2026 10:26:00,#LS10407,customer7@example.com,TikTok,100-night trial,Old pillow wore out,Price,Less than a week ago,Credit or debit card,Back sleeper,Wish it came in a king size
+11/09/2026 06:10:00,#LS10408,customer8@example.com,my physio Mark Reynolds at Bayside Clinic told me to,Price or discount,Neck or back pain got worse,Firmness for my sleep position,Less than a week ago,Credit or debit card,Combination,
+10/29/2026 00:02:00,#LS10409,customer9@example.com,TikTok,Price or discount,Sale or discount,Whether it would actually work,1-4 weeks ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+11/11/2026 17:56:00,#LS10410,customer10@example.com,Review site or blog,Customer reviews,Sale or discount,Firmness for my sleep position,Less than a week ago,Credit or debit card,Side sleeper,
+09/05/2026 15:24:00,#LS10411,customer11@example.com,TikTok,Customer reviews,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,Shop Pay,Back sleeper,
+10/27/2026 18:30:00,#LS10412,customer12@example.com,Google search,Customer reviews,Neck or back pain got worse,No concerns,1-4 weeks ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+09/05/2026 22:09:00,#LS10413,customer13@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Price,1-3 months ago,Credit or debit card,Back sleeper,
+10/06/2026 12:36:00,#LS10414,customer14@example.com,Instagram,Influencer or creator content,Old pillow wore out,Firmness for my sleep position,1-3 months ago,Credit or debit card,Back sleeper,Wish it came in a king size
+11/02/2026 16:11:00,#LS10415,customer15@example.com,Podcast ad,100-night trial,Moving or new mattress,Whether it would actually work,More than 6 months ago,Afterpay or Klarna,Side sleeper,
+09/01/2026 08:20:00,#LS10416,customer16@example.com,Instagram,100-night trial,Sale or discount,Whether it would actually work,3-6 months ago,Credit or debit card,Combination,Took a week to adjust but worth it
+10/31/2026 12:47:00,#LS10417,customer17@example.com,TikTok,Customer reviews,Moving or new mattress,Return process,1-3 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+09/27/2026 14:38:00,#LS10418,customer18@example.com,,,,,,,,
+11/18/2026 23:20:00,#LS10419,customer19@example.com,Other,Brand website,Neck or back pain got worse,Firmness for my sleep position,3-6 months ago,Credit or debit card,Back sleeper,
+11/04/2026 09:42:00,#LS10420,customer20@example.com,Instagram,Influencer or creator content,Sale or discount,Whether it would actually work,3-6 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/28/2026 06:29:00,#LS10421,customer21@example.com,Facebook,Customer reviews,Ongoing poor sleep,Too good to be true,1-3 months ago,Credit or debit card,Back sleeper,
+10/05/2026 19:49:00,#LS10422,customer22@example.com,Podcast ad,Video showing the pillow,Old pillow wore out,Return process,1-3 months ago,Credit or debit card,Side sleeper,
+11/27/2026 00:34:00,#LS10423,customer23@example.com,Google search,100-night trial,Neck or back pain got worse,Firmness for my sleep position,1-3 months ago,PayPal,Side sleeper,
+10/28/2026 12:32:00,#LS10424,customer24@example.com,Google search,Customer reviews,Neck or back pain got worse,Whether it would actually work,Less than a week ago,Shop Pay,Side sleeper,
+11/25/2026 03:34:00,#LS10425,customer25@example.com,Friend or family member,Video showing the pillow,Saw it one too many times,Price,1-4 weeks ago,Credit or debit card,Combination,Took a week to adjust but worth it
+10/28/2026 23:39:00,#LS10426,customer26@example.com,test,Customer reviews,Ongoing poor sleep,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+10/12/2026 14:34:00,#LS10427,customer27@example.com,Review site or blog,Brand website,Neck or back pain got worse,Price,1-4 weeks ago,Credit or debit card,Combination,
+09/28/2026 04:35:00,#LS10428,customer28@example.com,Facebook,100-night trial,Buying a gift,Too good to be true,1-3 months ago,Credit or debit card,Side sleeper,
+10/18/2026 10:22:00,#LS10429,customer29@example.com,idk,Customer reviews,Old pillow wore out,No concerns,Less than a week ago,PayPal,Back sleeper,Love it!
+09/20/2026 22:12:00,#LS10430,customer30@example.com,Chiropractor or physical therapist,Price or discount,Neck or back pain got worse,Price,1-4 weeks ago,Afterpay or Klarna,Back sleeper,Took a week to adjust but worth it
+09/04/2026 07:21:00,#LS10431,customer31@example.com,Google search,Brand website,Neck or back pain got worse,Price,Less than a week ago,Credit or debit card,Side sleeper,
+11/11/2026 13:25:00,#LS10432,customer32@example.com,Friend or family member,Price or discount,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/24/2026 15:11:00,#LS10433,customer33@example.com,Google search,Customer reviews,Sale or discount,Whether it would actually work,3-6 months ago,Credit or debit card,Side sleeper,
+10/24/2026 08:23:00,#LS10434,customer34@example.com,Friend or family member,Customer reviews,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,
+11/04/2026 21:56:00,#LS10435,customer35@example.com,,,,,,,,Took a week to adjust but worth it
+09/08/2026 14:02:00,#LS10436,customer36@example.com,Instagram,100-night trial,Ongoing poor sleep,Price,1-3 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+11/29/2026 23:09:00,#LS10437,customer37@example.com,Podcast ad,Customer reviews,Sale or discount,Firmness for my sleep position,1-3 months ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+12/01/2026 19:37:00,#LS10438,customer38@example.com,Podcast ad,100-night trial,Old pillow wore out,Price,Less than a week ago,Shop Pay,Back sleeper,Took a week to adjust but worth it
+09/20/2026 02:23:00,#LS10439,customer39@example.com,,,,,,,,Wish it came in a king size
+09/17/2026 17:42:00,#LS10440,customer40@example.com,Podcast ad,Recommendation from a professional,Neck or back pain got worse,Too good to be true,3-6 months ago,Credit or debit card,Back sleeper,
+09/14/2026 23:16:00,#LS10441,customer41@example.com,Instagram,100-night trial,Sale or discount,Firmness for my sleep position,3-6 months ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+09/25/2026 07:00:00,#LS10442,customer42@example.com,Friend or family member,Customer reviews,Neck or back pain got worse,Too good to be true,1-4 weeks ago,Shop Pay,Back sleeper,Took a week to adjust but worth it
+10/07/2026 06:32:00,#LS10443,customer43@example.com,Instagram,Video showing the pillow,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/09/2026 08:36:00,#LS10444,customer44@example.com,Instagram,Customer reviews,Neck or back pain got worse,Price,1-3 months ago,Credit or debit card,Combination,
+11/28/2026 11:58:00,#LS10445,customer45@example.com,Facebook,100-night trial,Neck or back pain got worse,Firmness for my sleep position,More than 6 months ago,Shop Pay,Side sleeper,Love it!
+11/01/2026 13:56:00,#LS10446,customer46@example.com,Instagram,Influencer or creator content,Neck or back pain got worse,Return process,More than 6 months ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+10/21/2026 02:10:00,#LS10447,customer47@example.com,Other,Influencer or creator content,Ongoing poor sleep,Firmness for my sleep position,Less than a week ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+11/17/2026 20:51:00,#LS10448,customer48@example.com,Google search,Influencer or creator content,Old pillow wore out,Price,1-3 months ago,Afterpay or Klarna,Side sleeper,Wish it came in a king size
+10/23/2026 02:27:00,#LS10449,customer49@example.com,Friend or family member,Recommendation from a professional,Moving or new mattress,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,Love it!
+10/25/2026 18:22:00,#LS10450,customer50@example.com,Other,100-night trial,Sale or discount,Price,Less than a week ago,Shop Pay,Back sleeper,
+11/21/2026 21:54:00,#LS10451,customer51@example.com,Instagram,100-night trial,Buying a gift,Return process,1-4 weeks ago,Credit or debit card,Combination,Wish it came in a king size
+11/15/2026 03:28:00,#LS10452,customer52@example.com,Chiropractor or physical therapist,100-night trial,Sale or discount,Return process,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/17/2026 20:34:00,#LS10453,customer53@example.com,,,,,,,,
+11/26/2026 03:44:00,#LS10454,customer54@example.com,TikTok,Price or discount,Buying a gift,Too good to be true,Less than a week ago,Afterpay or Klarna,Combination,Wish it came in a king size
+09/20/2026 19:44:00,#LS10455,customer55@example.com,,,,,,,,Love it!
+09/24/2026 07:05:00,#LS10456,customer56@example.com,TikTok,Recommendation from friend or family,Buying a gift,Firmness for my sleep position,1-4 weeks ago,PayPal,Side sleeper,
+09/02/2026 21:42:00,#LS10457,customer57@example.com,Google search,100-night trial,Saw it one too many times,Price,1-4 weeks ago,Credit or debit card,Back sleeper,
+11/30/2026 17:09:00,#LS10458,customer58@example.com,,,,,,,,Love it!
+10/07/2026 01:25:00,#LS10459,customer59@example.com,Instagram,Customer reviews,Ongoing poor sleep,Whether it would actually work,3-6 months ago,Credit or debit card,Back sleeper,Love it!
+10/24/2026 16:34:00,#LS10460,customer60@example.com,Instagram,Customer reviews,Sale or discount,Price,1-3 months ago,Afterpay or Klarna,Back sleeper,Love it!
+09/26/2026 20:01:00,#LS10461,customer61@example.com,TikTok,100-night trial,Sale or discount,Whether it would actually work,Less than a week ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/25/2026 03:02:00,#LS10462,customer62@example.com,Review site or blog,Customer reviews,Sale or discount,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,
+10/08/2026 18:09:00,#LS10463,customer63@example.com,TikTok,100-night trial,Old pillow wore out,Whether it would actually work,1-4 weeks ago,PayPal,Combination,
+11/26/2026 09:16:00,#LS10464,customer64@example.com,Facebook,Customer reviews,Ongoing poor sleep,Price,3-6 months ago,PayPal,Side sleeper,
+11/01/2026 17:25:00,#LS10465,customer65@example.com,TikTok,Video showing the pillow,Ongoing poor sleep,Price,More than 6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+09/12/2026 21:26:00,#LS10466,customer66@example.com,TikTok,Customer reviews,Neck or back pain got worse,Too good to be true,1-4 weeks ago,Afterpay or Klarna,Combination,Love it!
+10/26/2026 05:12:00,#LS10467,customer67@example.com,TikTok,Influencer or creator content,Old pillow wore out,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+11/14/2026 05:30:00,#LS10468,customer68@example.com,Google search,Customer reviews,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,Love it!
+11/21/2026 08:48:00,#LS10469,customer69@example.com,TikTok,Customer reviews,Neck or back pain got worse,Price,1-4 weeks ago,Afterpay or Klarna,Back sleeper,
+10/19/2026 17:27:00,#LS10470,customer70@example.com,TikTok,100-night trial,Sale or discount,Too good to be true,Less than a week ago,Credit or debit card,Side sleeper,
+10/15/2026 18:34:00,#LS10471,customer71@example.com,TikTok,Recommendation from a professional,Neck or back pain got worse,Price,3-6 months ago,Shop Pay,Side sleeper,
+10/24/2026 11:05:00,#LS10472,customer72@example.com,Podcast ad,Video showing the pillow,Neck or back pain got worse,No concerns,1-3 months ago,PayPal,Side sleeper,
+09/02/2026 03:41:00,#LS10473,customer73@example.com,Google search,Customer reviews,Buying a gift,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,
+09/03/2026 01:43:00,#LS10474,customer74@example.com,TikTok,Influencer or creator content,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Shop Pay,Combination,
+09/29/2026 03:14:00,#LS10475,customer75@example.com,TikTok,Recommendation from friend or family,Neck or back pain got worse,Price,Less than a week ago,Shop Pay,Side sleeper,Love it!
+11/15/2026 09:08:00,#LS10476,customer76@example.com,TikTok,100-night trial,Old pillow wore out,Too good to be true,More than 6 months ago,Credit or debit card,Combination,
+09/17/2026 11:20:00,#LS10477,customer77@example.com,Google search,Video showing the pillow,Moving or new mattress,Price,1-3 months ago,Credit or debit card,Side sleeper,
+10/02/2026 06:06:00,#LS10478,customer78@example.com,Google search,Customer reviews,Ongoing poor sleep,Firmness for my sleep position,1-3 months ago,Afterpay or Klarna,Combination,
+09/08/2026 22:02:00,#LS10479,customer79@example.com,Podcast ad,Brand website,Buying a gift,Whether it would actually work,Less than a week ago,Afterpay or Klarna,Stomach sleeper,Love it!
+10/06/2026 16:49:00,#LS10480,customer80@example.com,Facebook,Influencer or creator content,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Stomach sleeper,Wish it came in a king size
+09/07/2026 22:35:00,#LS10481,customer81@example.com,Other,Recommendation from a professional,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+12/01/2026 16:10:00,#LS10482,customer82@example.com,Instagram,100-night trial,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+09/13/2026 05:15:00,#LS10483,customer83@example.com,Podcast ad,Customer reviews,Ongoing poor sleep,Too good to be true,Less than a week ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/15/2026 13:23:00,#LS10484,customer84@example.com,my husband Dave kept stealing mine,Customer reviews,Buying a gift,Whether it would actually work,1-4 weeks ago,Afterpay or Klarna,Back sleeper,
+11/29/2026 13:00:00,#LS10485,customer85@example.com,Podcast ad,Video showing the pillow,Old pillow wore out,Price,3-6 months ago,Shop Pay,Combination,Took a week to adjust but worth it
+10/21/2026 01:27:00,#LS10486,customer86@example.com,Friend or family member,Influencer or creator content,Ongoing poor sleep,Price,1-4 weeks ago,Afterpay or Klarna,Combination,Love it!
+09/30/2026 08:25:00,#LS10487,customer87@example.com,Instagram,Recommendation from friend or family,Ongoing poor sleep,Price,1-4 weeks ago,Credit or debit card,Side sleeper,
+09/20/2026 01:02:00,#LS10488,customer88@example.com,Instagram,Video showing the pillow,Buying a gift,Return process,3-6 months ago,Shop Pay,Back sleeper,
+09/09/2026 18:59:00,#LS10489,customer89@example.com,Google search,Customer reviews,Buying a gift,Firmness for my sleep position,1-4 weeks ago,Afterpay or Klarna,Side sleeper,Wish it came in a king size
+11/18/2026 16:27:00,#LS10490,customer90@example.com,,,,,,,,Wish it came in a king size
+10/11/2026 19:48:00,#LS10491,customer91@example.com,Instagram,100-night trial,Ongoing poor sleep,Whether my partner would like it,Less than a week ago,Credit or debit card,Side sleeper,Love it!
+10/20/2026 02:36:00,#LS10492,customer92@example.com,Google search,Video showing the pillow,Ongoing poor sleep,Price,Less than a week ago,Shop Pay,Side sleeper,Wish it came in a king size
+10/01/2026 01:19:00,#LS10493,customer93@example.com,Chiropractor or physical therapist,Influencer or creator content,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,
+12/04/2026 08:18:00,#LS10494,customer94@example.com,Chiropractor or physical therapist,Recommendation from a professional,Ongoing poor sleep,Firmness for my sleep position,1-3 months ago,PayPal,Side sleeper,
+09/02/2026 03:44:00,#LS10495,customer95@example.com,Other,Video showing the pillow,Ongoing poor sleep,Too good to be true,More than 6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+10/18/2026 22:22:00,#LS10496,customer96@example.com,Instagram,Influencer or creator content,Ongoing poor sleep,Price,1-3 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+10/01/2026 21:44:00,#LS10497,customer97@example.com,Facebook,Video showing the pillow,Neck or back pain got worse,Price,1-3 months ago,Afterpay or Klarna,Back sleeper,Took a week to adjust but worth it
+11/25/2026 11:14:00,#LS10498,customer98@example.com,Chiropractor or physical therapist,Recommendation from a professional,Ongoing poor sleep,Whether it would actually work,Less than a week ago,Credit or debit card,Stomach sleeper,Took a week to adjust but worth it
+09/06/2026 23:48:00,#LS10499,customer99@example.com,Google search,Customer reviews,Neck or back pain got worse,Firmness for my sleep position,More than 6 months ago,Credit or debit card,Side sleeper,
+09/09/2026 11:59:00,#LS10500,customer100@example.com,Friend or family member,Customer reviews,Buying a gift,Price,1-4 weeks ago,PayPal,Side sleeper,Wish it came in a king size
+10/08/2026 10:49:00,#LS10501,customer101@example.com,Facebook,Customer reviews,Neck or back pain got worse,No concerns,More than 6 months ago,Afterpay or Klarna,Side sleeper,Took a week to adjust but worth it
+10/08/2026 07:37:00,#LS10502,customer102@example.com,Google search,Customer reviews,Ongoing poor sleep,Price,1-4 weeks ago,Credit or debit card,Stomach sleeper,
+09/06/2026 15:21:00,#LS10503,customer103@example.com,Friend or family member,Recommendation from friend or family,Neck or back pain got worse,Firmness for my sleep position,1-3 months ago,Credit or debit card,Side sleeper,Love it!
+10/02/2026 00:21:00,#LS10504,customer104@example.com,n/a,100-night trial,Buying a gift,Price,1-4 weeks ago,Shop Pay,Stomach sleeper,
+12/03/2026 18:40:00,#LS10505,customer105@example.com,Podcast ad,Video showing the pillow,Moving or new mattress,No concerns,1-4 weeks ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+09/20/2026 00:49:00,#LS10506,customer106@example.com,,,,,,,,Took a week to adjust but worth it
+12/01/2026 05:43:00,#LS10507,customer107@example.com,TikTok,Customer reviews,Saw it one too many times,Price,1-3 months ago,Afterpay or Klarna,Combination,
+09/29/2026 06:37:00,#LS10508,customer108@example.com,Friend or family member,Influencer or creator content,Ongoing poor sleep,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,Love it!
+10/14/2026 07:34:00,#LS10509,customer109@example.com,TikTok,Recommendation from a professional,Ongoing poor sleep,Whether it would actually work,1-3 months ago,PayPal,Combination,Wish it came in a king size
+10/05/2026 10:56:00,#LS10510,customer110@example.com,Instagram,Video showing the pillow,Saw it one too many times,Firmness for my sleep position,More than 6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+10/06/2026 17:10:00,#LS10511,customer111@example.com,Podcast ad,Customer reviews,Moving or new mattress,Too good to be true,1-4 weeks ago,Afterpay or Klarna,Side sleeper,Love it!
+09/26/2026 19:35:00,#LS10512,customer112@example.com,Friend or family member,Video showing the pillow,Sale or discount,Firmness for my sleep position,Less than a week ago,Credit or debit card,Side sleeper,Love it!
+10/12/2026 14:47:00,#LS10513,customer113@example.com,Podcast ad,Recommendation from a professional,Sale or discount,Firmness for my sleep position,1-3 months ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+11/27/2026 21:08:00,#LS10514,customer114@example.com,,,,,,,,
+10/16/2026 17:36:00,#LS10515,customer115@example.com,Podcast ad,100-night trial,Neck or back pain got worse,No concerns,3-6 months ago,Afterpay or Klarna,Side sleeper,Wish it came in a king size
+11/07/2026 08:10:00,#LS10516,customer116@example.com,TikTok,Recommendation from a professional,Ongoing poor sleep,Whether it would actually work,More than 6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/09/2026 12:16:00,#LS10517,customer117@example.com,Friend or family member,100-night trial,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+10/10/2026 20:26:00,#LS10518,customer118@example.com,Instagram,Brand website,Saw it one too many times,Whether it would actually work,1-4 weeks ago,Credit or debit card,Combination,
+11/04/2026 06:51:00,#LS10519,customer119@example.com,Chiropractor or physical therapist,Recommendation from a professional,Old pillow wore out,Price,3-6 months ago,Credit or debit card,Combination,
+11/08/2026 11:25:00,#LS10520,customer120@example.com,Google search,Recommendation from a professional,Saw it one too many times,Too good to be true,1-3 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+09/16/2026 13:12:00,#LS10521,customer121@example.com,Instagram,Recommendation from friend or family,Ongoing poor sleep,Whether it would actually work,More than 6 months ago,PayPal,Back sleeper,
+09/03/2026 17:28:00,#LS10522,customer122@example.com,Review site or blog,Recommendation from a professional,Neck or back pain got worse,Whether it would actually work,Less than a week ago,Credit or debit card,Side sleeper,Wish it came in a king size
+11/13/2026 06:28:00,#LS10523,customer123@example.com,Podcast ad,Recommendation from friend or family,Neck or back pain got worse,Whether it would actually work,3-6 months ago,Shop Pay,Side sleeper,
+09/15/2026 07:28:00,#LS10524,customer124@example.com,Podcast ad,Recommendation from friend or family,Ongoing poor sleep,Price,3-6 months ago,Credit or debit card,Back sleeper,
+11/29/2026 10:50:00,#LS10525,customer125@example.com,Chiropractor or physical therapist,Video showing the pillow,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Shop Pay,Combination,
+11/16/2026 05:50:00,#LS10526,customer126@example.com,idk,Brand website,Sale or discount,No concerns,1-4 weeks ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/28/2026 03:22:00,#LS10527,customer127@example.com,Other,100-night trial,Moving or new mattress,Too good to be true,Less than a week ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+10/09/2026 08:40:00,#LS10528,customer128@example.com,Instagram,Video showing the pillow,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/08/2026 01:14:00,#LS10529,customer129@example.com,Google search,Recommendation from a professional,Old pillow wore out,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,
+11/13/2026 21:58:00,#LS10530,customer130@example.com,Other,100-night trial,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,
+11/08/2026 10:57:00,#LS10531,customer131@example.com,TikTok,Recommendation from friend or family,Sale or discount,Whether it would actually work,1-3 months ago,Shop Pay,Back sleeper,Took a week to adjust but worth it
+09/07/2026 17:33:00,#LS10532,customer132@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Price,More than 6 months ago,Credit or debit card,Back sleeper,
+11/18/2026 09:38:00,#LS10533,customer133@example.com,Instagram,Recommendation from a professional,Buying a gift,Whether it would actually work,More than 6 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/03/2026 13:44:00,#LS10534,customer134@example.com,Chiropractor or physical therapist,Recommendation from a professional,Ongoing poor sleep,No concerns,More than 6 months ago,Shop Pay,Side sleeper,
+09/03/2026 19:51:00,#LS10535,customer135@example.com,Friend or family member,Recommendation from a professional,Neck or back pain got worse,Price,1-3 months ago,Gift card,Side sleeper,
+09/10/2026 03:03:00,#LS10536,customer136@example.com,Instagram,100-night trial,Sale or discount,Firmness for my sleep position,1-3 months ago,Credit or debit card,Side sleeper,
+09/10/2026 14:04:00,#LS10537,customer137@example.com,Friend or family member,Recommendation from friend or family,Neck or back pain got worse,No concerns,Less than a week ago,Shop Pay,Combination,Wish it came in a king size
+09/11/2026 21:10:00,#LS10538,customer138@example.com,TikTok,Video showing the pillow,Moving or new mattress,Too good to be true,1-3 months ago,Credit or debit card,Back sleeper,
+11/22/2026 10:07:00,#LS10539,customer139@example.com,Friend or family member,Price or discount,Old pillow wore out,Firmness for my sleep position,1-3 months ago,Credit or debit card,Side sleeper,
+09/03/2026 19:43:00,#LS10540,customer140@example.com,Chiropractor or physical therapist,Recommendation from friend or family,Buying a gift,Return process,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/01/2026 07:21:00,#LS10541,customer141@example.com,Facebook,Video showing the pillow,Ongoing poor sleep,Too good to be true,Less than a week ago,Afterpay or Klarna,Side sleeper,
+12/01/2026 00:25:00,#LS10542,customer142@example.com,Other,Video showing the pillow,Neck or back pain got worse,Price,1-3 months ago,PayPal,Combination,
+10/08/2026 14:35:00,#LS10543,customer143@example.com,Instagram,Price or discount,Buying a gift,Price,Less than a week ago,Credit or debit card,Side sleeper,Wish it came in a king size
+10/29/2026 10:26:00,#LS10544,customer144@example.com,Instagram,100-night trial,Buying a gift,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Combination,
+10/15/2026 20:07:00,#LS10545,customer145@example.com,Instagram,Customer reviews,Saw it one too many times,Too good to be true,1-4 weeks ago,Credit or debit card,Stomach sleeper,Took a week to adjust but worth it
+09/18/2026 03:03:00,#LS10546,customer146@example.com,TikTok,Customer reviews,Saw it one too many times,Price,3-6 months ago,Credit or debit card,Back sleeper,Wish it came in a king size
+09/24/2026 19:55:00,#LS10547,customer147@example.com,my husband Dave kept stealing mine,Video showing the pillow,Neck or back pain got worse,Whether it would actually work,Less than a week ago,Credit or debit card,Back sleeper,
+09/12/2026 16:25:00,#LS10548,customer148@example.com,Google search,Influencer or creator content,Sale or discount,No concerns,More than 6 months ago,Shop Pay,Combination,
+09/30/2026 01:51:00,#LS10549,customer149@example.com,Review site or blog,Video showing the pillow,Neck or back pain got worse,Firmness for my sleep position,1-3 months ago,Credit or debit card,Side sleeper,
+12/03/2026 10:47:00,#LS10550,customer150@example.com,TikTok,Influencer or creator content,Sale or discount,Whether my partner would like it,More than 6 months ago,Credit or debit card,Side sleeper,
+10/29/2026 23:13:00,#LS10551,customer151@example.com,Instagram,100-night trial,Ongoing poor sleep,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Side sleeper,Love it!
+09/07/2026 13:20:00,#LS10552,customer152@example.com,TikTok,Customer reviews,Old pillow wore out,Too good to be true,Less than a week ago,Shop Pay,Side sleeper,
+09/14/2026 16:21:00,#LS10553,customer153@example.com,TikTok,100-night trial,Ongoing poor sleep,No concerns,3-6 months ago,Credit or debit card,Stomach sleeper,Took a week to adjust but worth it
+11/19/2026 21:53:00,#LS10554,customer154@example.com,TikTok,Influencer or creator content,Ongoing poor sleep,Whether it would actually work,1-4 weeks ago,Credit or debit card,Combination,
+11/27/2026 19:47:00,#LS10555,customer155@example.com,Instagram,Customer reviews,Saw it one too many times,Price,Less than a week ago,Afterpay or Klarna,Side sleeper,Took a week to adjust but worth it
+11/18/2026 15:41:00,#LS10556,customer156@example.com,TikTok,Brand website,Saw it one too many times,Too good to be true,More than 6 months ago,Credit or debit card,Combination,
+11/20/2026 11:36:00,#LS10557,customer157@example.com,Other,Influencer or creator content,Ongoing poor sleep,Price,Less than a week ago,Credit or debit card,Back sleeper,Wish it came in a king size
+10/03/2026 18:59:00,#LS10558,customer158@example.com,Google search,100-night trial,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Shop Pay,Side sleeper,
+10/05/2026 23:38:00,#LS10559,customer159@example.com,TikTok,Recommendation from a professional,Neck or back pain got worse,Price,Less than a week ago,Shop Pay,Back sleeper,Love it!
+11/29/2026 18:01:00,#LS10560,customer160@example.com,Instagram,Customer reviews,Ongoing poor sleep,Whether it would actually work,3-6 months ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+09/01/2026 20:16:00,#LS10561,customer161@example.com,Google search,Video showing the pillow,Moving or new mattress,Price,More than 6 months ago,Credit or debit card,Side sleeper,
+09/12/2026 03:25:00,#LS10562,customer162@example.com,,,,,,,,
+09/19/2026 16:35:00,#LS10563,customer163@example.com,Review site or blog,Video showing the pillow,Buying a gift,Price,More than 6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/20/2026 20:47:00,#LS10564,customer164@example.com,Chiropractor or physical therapist,Customer reviews,Old pillow wore out,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+10/12/2026 09:40:00,#LS10565,customer165@example.com,TikTok,Influencer or creator content,Neck or back pain got worse,,1-3 months ago,Shop Pay,Combination,
+11/12/2026 00:32:00,#LS10566,customer166@example.com,Google search,Price or discount,Neck or back pain got worse,Too good to be true,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/10/2026 17:58:00,#LS10567,customer167@example.com,Other,Video showing the pillow,Neck or back pain got worse,Whether my partner would like it,1-3 months ago,Credit or debit card,Side sleeper,Love it!
+09/04/2026 18:59:00,#LS10568,customer168@example.com,TikTok,Video showing the pillow,Ongoing poor sleep,Whether it would actually work,1-4 weeks ago,Gift card,Back sleeper,Love it!
+10/19/2026 09:10:00,#LS10569,customer169@example.com,Facebook,Price or discount,Sale or discount,Price,1-3 months ago,PayPal,Back sleeper,
+10/26/2026 14:21:00,#LS10570,customer170@example.com,Google search,Customer reviews,Neck or back pain got worse,No concerns,Less than a week ago,Afterpay or Klarna,Side sleeper,Wish it came in a king size
+10/24/2026 10:45:00,#LS10571,customer171@example.com,Review site or blog,Price or discount,Buying a gift,Whether it would actually work,1-4 weeks ago,Shop Pay,Back sleeper,Took a week to adjust but worth it
+11/23/2026 21:37:00,#LS10572,customer172@example.com,Chiropractor or physical therapist,Influencer or creator content,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,PayPal,Side sleeper,
+10/14/2026 10:12:00,#LS10573,customer173@example.com,Google search,Customer reviews,Ongoing poor sleep,Firmness for my sleep position,1-4 weeks ago,PayPal,Side sleeper,
+09/12/2026 06:57:00,#LS10574,customer174@example.com,TikTok,Recommendation from a professional,Old pillow wore out,Return process,1-4 weeks ago,PayPal,Side sleeper,Wish it came in a king size
+10/07/2026 20:42:00,#LS10575,customer175@example.com,TikTok,Recommendation from friend or family,Old pillow wore out,Price,3-6 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/15/2026 04:34:00,#LS10576,customer176@example.com,Instagram,Influencer or creator content,Neck or back pain got worse,Firmness for my sleep position,3-6 months ago,Shop Pay,Back sleeper,Love it!
+09/21/2026 05:04:00,#LS10577,customer177@example.com,Podcast ad,100-night trial,Ongoing poor sleep,Price,1-3 months ago,Shop Pay,Back sleeper,
+11/30/2026 22:33:00,#LS10578,customer178@example.com,Friend or family member,100-night trial,Ongoing poor sleep,Price,1-3 months ago,PayPal,Back sleeper,Love it!
+10/15/2026 04:09:00,#LS10579,customer179@example.com,test,Price or discount,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Afterpay or Klarna,Stomach sleeper,
+11/19/2026 13:58:00,#LS10580,customer180@example.com,Review site or blog,100-night trial,Buying a gift,Too good to be true,1-3 months ago,Credit or debit card,Back sleeper,
+11/14/2026 13:12:00,#LS10581,customer181@example.com,TikTok,100-night trial,Ongoing poor sleep,Price,1-3 months ago,Credit or debit card,Side sleeper,
+09/17/2026 19:00:00,#LS10582,customer182@example.com,Chiropractor or physical therapist,Customer reviews,Neck or back pain got worse,No concerns,More than 6 months ago,PayPal,Side sleeper,Wish it came in a king size
+11/16/2026 14:53:00,#LS10583,customer183@example.com,Instagram,Recommendation from friend or family,Buying a gift,No concerns,3-6 months ago,Credit or debit card,Back sleeper,
+11/14/2026 21:30:00,#LS10584,customer184@example.com,,,,,,,,
+10/19/2026 10:15:00,#LS10585,customer185@example.com,TikTok,Influencer or creator content,Moving or new mattress,Price,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/02/2026 01:04:00,#LS10586,customer186@example.com,Friend or family member,Price or discount,Buying a gift,Price,1-4 weeks ago,Credit or debit card,Side sleeper,
+09/06/2026 23:42:00,#LS10587,customer187@example.com,,,,,,,,
+09/08/2026 23:54:00,#LS10588,customer188@example.com,Instagram,100-night trial,Sale or discount,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,Wish it came in a king size
+11/30/2026 05:05:00,#LS10589,customer189@example.com,Podcast ad,Brand website,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Shop Pay,Back sleeper,Wish it came in a king size
+10/02/2026 13:53:00,#LS10590,customer190@example.com,Google search,Customer reviews,Ongoing poor sleep,Too good to be true,Less than a week ago,Afterpay or Klarna,Side sleeper,Love it!
+09/23/2026 10:39:00,#LS10591,customer191@example.com,,,,,,,,Love it!
+09/24/2026 15:23:00,#LS10592,customer192@example.com,Friend or family member,Customer reviews,Ongoing poor sleep,Whether it would actually work,3-6 months ago,Credit or debit card,Side sleeper,Love it!
+10/08/2026 21:01:00,#LS10593,customer193@example.com,Google search,Customer reviews,Ongoing poor sleep,Price,1-4 weeks ago,PayPal,Side sleeper,Took a week to adjust but worth it
+12/02/2026 21:04:00,#LS10594,customer194@example.com,Facebook,Customer reviews,Old pillow wore out,Firmness for my sleep position,Less than a week ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/03/2026 17:32:00,#LS10595,customer195@example.com,TikTok,100-night trial,Neck or back pain got worse,Too good to be true,Less than a week ago,PayPal,Side sleeper,
+10/06/2026 02:27:00,#LS10596,customer196@example.com,Facebook,Customer reviews,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+10/21/2026 08:08:00,#LS10597,customer197@example.com,.,Customer reviews,Ongoing poor sleep,Firmness for my sleep position,3-6 months ago,Shop Pay,Back sleeper,Love it!
+10/04/2026 01:40:00,#LS10598,customer198@example.com,Podcast ad,Video showing the pillow,Ongoing poor sleep,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+09/08/2026 03:24:00,#LS10599,customer199@example.com,TikTok,Recommendation from a professional,Sale or discount,Price,More than 6 months ago,Credit or debit card,Side sleeper,
+10/23/2026 03:01:00,#LS10600,customer200@example.com,Google search,Influencer or creator content,Old pillow wore out,Firmness for my sleep position,1-3 months ago,Shop Pay,Side sleeper,
+11/15/2026 22:55:00,#LS10601,customer201@example.com,Podcast ad,Recommendation from a professional,Ongoing poor sleep,Whether it would actually work,3-6 months ago,PayPal,Combination,
+11/22/2026 10:13:00,#LS10602,customer202@example.com,Google search,100-night trial,Sale or discount,Whether it would actually work,1-4 weeks ago,Shop Pay,Back sleeper,
+09/30/2026 19:11:00,#LS10603,customer203@example.com,Podcast ad,Price or discount,Sale or discount,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+11/28/2026 13:18:00,#LS10604,customer204@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Price,1-4 weeks ago,Credit or debit card,Back sleeper,Love it!
+10/14/2026 19:56:00,#LS10605,customer205@example.com,TikTok,Video showing the pillow,Old pillow wore out,Too good to be true,1-3 months ago,PayPal,Back sleeper,
+10/23/2026 16:08:00,#LS10606,customer206@example.com,Podcast ad,Customer reviews,Buying a gift,Whether it would actually work,Less than a week ago,Afterpay or Klarna,Side sleeper,
+11/06/2026 01:51:00,#LS10607,customer207@example.com,TikTok,Video showing the pillow,Buying a gift,Price,Less than a week ago,Credit or debit card,Side sleeper,Love it!
+11/19/2026 01:13:00,#LS10608,customer208@example.com,Chiropractor or physical therapist,Recommendation from a professional,Sale or discount,Price,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/26/2026 05:46:00,#LS10609,customer209@example.com,Friend or family member,Recommendation from friend or family,Neck or back pain got worse,Price,1-4 weeks ago,Credit or debit card,Side sleeper,
+10/27/2026 11:56:00,#LS10610,customer210@example.com,Review site or blog,Recommendation from friend or family,Ongoing poor sleep,Price,1-4 weeks ago,PayPal,Stomach sleeper,
+09/20/2026 12:31:00,#LS10611,customer211@example.com,Podcast ad,100-night trial,Sale or discount,Price,3-6 months ago,Shop Pay,Side sleeper,
+09/15/2026 14:32:00,#LS10612,customer212@example.com,TikTok,Customer reviews,Neck or back pain got worse,Price,Less than a week ago,Shop Pay,Back sleeper,Love it!
+12/03/2026 01:51:00,#LS10613,customer213@example.com,,,,,,,,Love it!
+11/08/2026 23:06:00,#LS10614,customer214@example.com,Review site or blog,Video showing the pillow,Ongoing poor sleep,Price,1-3 months ago,Credit or debit card,Back sleeper,
+09/29/2026 02:25:00,#LS10615,customer215@example.com,Google search,Price or discount,Saw it one too many times,Whether it would actually work,1-3 months ago,PayPal,Back sleeper,
+09/25/2026 21:54:00,#LS10616,customer216@example.com,Chiropractor or physical therapist,100-night trial,Neck or back pain got worse,Whether it would actually work,3-6 months ago,Credit or debit card,Side sleeper,
+11/05/2026 12:52:00,#LS10617,customer217@example.com,TikTok,Recommendation from a professional,Buying a gift,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/05/2026 03:22:00,#LS10618,customer218@example.com,Instagram,Recommendation from a professional,Neck or back pain got worse,Return process,1-3 months ago,Credit or debit card,Back sleeper,
+11/20/2026 00:19:00,#LS10619,customer219@example.com,Facebook,Customer reviews,Buying a gift,Firmness for my sleep position,1-3 months ago,PayPal,Stomach sleeper,
+10/05/2026 21:18:00,#LS10620,customer220@example.com,Google search,100-night trial,Old pillow wore out,Firmness for my sleep position,Less than a week ago,PayPal,Back sleeper,
+09/22/2026 22:38:00,#LS10621,customer221@example.com,Friend or family member,Recommendation from friend or family,Ongoing poor sleep,No concerns,3-6 months ago,Shop Pay,Side sleeper,
+09/03/2026 02:53:00,#LS10622,customer222@example.com,TikTok,Influencer or creator content,Neck or back pain got worse,Too good to be true,1-4 weeks ago,Shop Pay,Side sleeper,
+10/15/2026 03:16:00,#LS10623,customer223@example.com,TikTok,Video showing the pillow,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,PayPal,Side sleeper,Wish it came in a king size
+10/23/2026 19:10:00,#LS10624,customer224@example.com,TikTok,Influencer or creator content,Sale or discount,Price,3-6 months ago,Shop Pay,Side sleeper,
+09/28/2026 11:26:00,#LS10625,customer225@example.com,Review site or blog,100-night trial,Buying a gift,Price,Less than a week ago,PayPal,Side sleeper,
+11/21/2026 15:54:00,#LS10626,customer226@example.com,Google search,Video showing the pillow,Old pillow wore out,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+11/25/2026 03:40:00,#LS10627,customer227@example.com,,,,,,,,
+09/27/2026 13:08:00,#LS10628,customer228@example.com,Google search,Recommendation from a professional,Neck or back pain got worse,No concerns,1-4 weeks ago,Credit or debit card,Side sleeper,
+09/18/2026 08:09:00,#LS10629,customer229@example.com,TikTok,Influencer or creator content,Old pillow wore out,Too good to be true,1-3 months ago,Shop Pay,Combination,
+11/02/2026 04:02:00,#LS10630,customer230@example.com,Podcast ad,Recommendation from friend or family,Buying a gift,Price,1-3 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+12/01/2026 16:50:00,#LS10631,customer231@example.com,Friend or family member,100-night trial,Neck or back pain got worse,No concerns,1-4 weeks ago,Credit or debit card,Stomach sleeper,
+10/01/2026 18:01:00,#LS10632,customer232@example.com,Google search,100-night trial,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,Wish it came in a king size
+11/04/2026 08:25:00,#LS10633,customer233@example.com,Review site or blog,Brand website,Ongoing poor sleep,Firmness for my sleep position,3-6 months ago,Credit or debit card,Side sleeper,
+10/19/2026 19:07:00,#LS10634,customer234@example.com,Facebook,Customer reviews,Neck or back pain got worse,Whether it would actually work,Less than a week ago,Credit or debit card,Back sleeper,Wish it came in a king size
+09/09/2026 20:20:00,#LS10635,customer235@example.com,test,Customer reviews,Old pillow wore out,Price,3-6 months ago,Credit or debit card,Side sleeper,
+10/30/2026 11:35:00,#LS10636,customer236@example.com,Chiropractor or physical therapist,Influencer or creator content,Neck or back pain got worse,No concerns,1-3 months ago,Shop Pay,Side sleeper,
+11/12/2026 17:41:00,#LS10637,customer237@example.com,TikTok,Video showing the pillow,Ongoing poor sleep,Firmness for my sleep position,Less than a week ago,Afterpay or Klarna,Back sleeper,Wish it came in a king size
+09/04/2026 09:16:00,#LS10638,customer238@example.com,Friend or family member,Customer reviews,Neck or back pain got worse,No concerns,3-6 months ago,Credit or debit card,Side sleeper,
+10/17/2026 22:28:00,#LS10639,customer239@example.com,Chiropractor or physical therapist,Recommendation from friend or family,Ongoing poor sleep,Firmness for my sleep position,Less than a week ago,Shop Pay,Side sleeper,Took a week to adjust but worth it
+09/02/2026 15:29:00,#LS10640,customer240@example.com,Instagram,Recommendation from a professional,Neck or back pain got worse,Firmness for my sleep position,3-6 months ago,Gift card,Side sleeper,
+09/11/2026 22:52:00,#LS10641,customer241@example.com,TikTok,Recommendation from a professional,Neck or back pain got worse,Price,1-3 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/06/2026 06:53:00,#LS10642,customer242@example.com,Friend or family member,100-night trial,Sale or discount,No concerns,1-4 weeks ago,PayPal,Side sleeper,
+09/20/2026 15:00:00,#LS10643,customer243@example.com,Google search,Recommendation from a professional,Neck or back pain got worse,Whether it would actually work,3-6 months ago,Afterpay or Klarna,Combination,Took a week to adjust but worth it
+10/11/2026 19:01:00,#LS10644,customer244@example.com,Google search,Customer reviews,Neck or back pain got worse,No concerns,1-3 months ago,Credit or debit card,Combination,
+09/29/2026 12:44:00,#LS10645,customer245@example.com,Instagram,100-night trial,Moving or new mattress,No concerns,3-6 months ago,Afterpay or Klarna,Side sleeper,
+11/22/2026 11:23:00,#LS10646,customer246@example.com,Google search,Customer reviews,Neck or back pain got worse,Return process,3-6 months ago,PayPal,Side sleeper,Took a week to adjust but worth it
+10/25/2026 04:14:00,#LS10647,customer247@example.com,TikTok,Influencer or creator content,Old pillow wore out,Return process,Less than a week ago,Afterpay or Klarna,Combination,
+09/17/2026 10:13:00,#LS10648,customer248@example.com,TikTok,100-night trial,Sale or discount,Price,1-3 months ago,Credit or debit card,Back sleeper,
+10/13/2026 04:00:00,#LS10649,customer249@example.com,Podcast ad,100-night trial,Sale or discount,Firmness for my sleep position,3-6 months ago,Credit or debit card,Side sleeper,
+10/11/2026 18:17:00,#LS10650,customer250@example.com,Other,Recommendation from friend or family,Neck or back pain got worse,Whether it would actually work,1-3 months ago,Credit or debit card,Side sleeper,
+10/11/2026 18:29:00,#LS10651,customer251@example.com,TikTok,Influencer or creator content,Ongoing poor sleep,No concerns,Less than a week ago,Credit or debit card,Stomach sleeper,
+10/30/2026 07:03:00,#LS10652,customer252@example.com,Podcast ad,Recommendation from a professional,Sale or discount,No concerns,1-3 months ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+11/09/2026 17:14:00,#LS10653,customer253@example.com,Instagram,Price or discount,Ongoing poor sleep,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,
+11/08/2026 14:59:00,#LS10654,customer254@example.com,Google search,Brand website,Old pillow wore out,No concerns,1-3 months ago,Credit or debit card,Back sleeper,Wish it came in a king size
+10/28/2026 10:56:00,#LS10655,customer255@example.com,Friend or family member,Recommendation from a professional,Buying a gift,Whether it would actually work,1-4 weeks ago,Shop Pay,Back sleeper,Love it!
+09/12/2026 16:08:00,#LS10656,customer256@example.com,Instagram,100-night trial,Buying a gift,Firmness for my sleep position,1-3 months ago,Shop Pay,Side sleeper,
+11/26/2026 03:46:00,#LS10657,customer257@example.com,Review site or blog,Influencer or creator content,Ongoing poor sleep,Too good to be true,1-3 months ago,Credit or debit card,Side sleeper,
+10/02/2026 09:01:00,#LS10658,customer258@example.com,TikTok,Customer reviews,Sale or discount,Price,Less than a week ago,Afterpay or Klarna,Side sleeper,Took a week to adjust but worth it
+09/29/2026 00:09:00,#LS10659,customer259@example.com,Podcast ad,Recommendation from a professional,Ongoing poor sleep,Too good to be true,1-4 weeks ago,Shop Pay,Side sleeper,Wish it came in a king size
+11/21/2026 19:05:00,#LS10660,customer260@example.com,Google search,Recommendation from a professional,Sale or discount,No concerns,1-4 weeks ago,Credit or debit card,Back sleeper,
+11/09/2026 09:11:00,#LS10661,customer261@example.com,Instagram,Video showing the pillow,Buying a gift,Whether it would actually work,Less than a week ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/17/2026 15:01:00,#LS10662,customer262@example.com,Instagram,Recommendation from a professional,Buying a gift,Price,Less than a week ago,Credit or debit card,Stomach sleeper,
+10/24/2026 17:57:00,#LS10663,customer263@example.com,Google search,Price or discount,Ongoing poor sleep,Whether it would actually work,1-3 months ago,Credit or debit card,Back sleeper,
+11/07/2026 18:50:00,#LS10664,customer264@example.com,TikTok,Customer reviews,Neck or back pain got worse,No concerns,3-6 months ago,Credit or debit card,Back sleeper,Love it!
+11/24/2026 04:52:00,#LS10665,customer265@example.com,Facebook,Price or discount,Sale or discount,Too good to be true,1-4 weeks ago,Gift card,Side sleeper,
+10/07/2026 10:52:00,#LS10666,customer266@example.com,Google search,Video showing the pillow,Neck or back pain got worse,Too good to be true,1-3 months ago,Credit or debit card,Back sleeper,Love it!
+09/17/2026 01:34:00,#LS10667,customer267@example.com,TikTok,Influencer or creator content,Neck or back pain got worse,Too good to be true,1-4 weeks ago,PayPal,Side sleeper,
+11/14/2026 01:59:00,#LS10668,customer268@example.com,Friend or family member,Recommendation from friend or family,Old pillow wore out,Whether it would actually work,Less than a week ago,Credit or debit card,Back sleeper,Wish it came in a king size
+10/25/2026 09:22:00,#LS10669,customer269@example.com,Chiropractor or physical therapist,Recommendation from a professional,Ongoing poor sleep,Price,1-4 weeks ago,Credit or debit card,Side sleeper,
+10/08/2026 18:36:00,#LS10670,customer270@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/02/2026 13:10:00,#LS10671,customer271@example.com,Google search,100-night trial,Ongoing poor sleep,Firmness for my sleep position,1-3 months ago,Credit or debit card,Back sleeper,
+11/13/2026 21:51:00,#LS10672,customer272@example.com,TikTok,Price or discount,Ongoing poor sleep,No concerns,3-6 months ago,Credit or debit card,Back sleeper,Love it!
+09/03/2026 14:00:00,#LS10673,customer273@example.com,Facebook,Price or discount,Buying a gift,Too good to be true,3-6 months ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+10/08/2026 15:59:00,#LS10674,customer274@example.com,Chiropractor or physical therapist,Recommendation from a professional,Ongoing poor sleep,Price,1-4 weeks ago,Credit or debit card,Back sleeper,
+09/25/2026 06:48:00,#LS10675,customer275@example.com,Facebook,Customer reviews,Old pillow wore out,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Side sleeper,Wish it came in a king size
+10/10/2026 01:30:00,#LS10676,customer276@example.com,Instagram,Customer reviews,Old pillow wore out,Price,More than 6 months ago,Credit or debit card,Back sleeper,
+09/28/2026 02:38:00,#LS10677,customer277@example.com,Friend or family member,Recommendation from friend or family,Ongoing poor sleep,Too good to be true,1-3 months ago,Credit or debit card,Side sleeper,
+11/03/2026 08:12:00,#LS10678,customer278@example.com,Review site or blog,Customer reviews,Old pillow wore out,Whether it would actually work,3-6 months ago,Afterpay or Klarna,Side sleeper,
+10/20/2026 08:46:00,#LS10679,customer279@example.com,Chiropractor or physical therapist,Recommendation from a professional,Sale or discount,Price,More than 6 months ago,Credit or debit card,Side sleeper,
+09/10/2026 02:41:00,#LS10680,customer280@example.com,Instagram,Customer reviews,Ongoing poor sleep,No concerns,1-3 months ago,Credit or debit card,Back sleeper,
+09/30/2026 09:02:00,#LS10681,customer281@example.com,TikTok,Recommendation from friend or family,Ongoing poor sleep,Firmness for my sleep position,Less than a week ago,Credit or debit card,Side sleeper,
+09/30/2026 20:01:00,#LS10682,customer282@example.com,Podcast ad,100-night trial,Sale or discount,Price,Less than a week ago,Credit or debit card,Back sleeper,Took a week to adjust but worth it
+11/30/2026 07:37:00,#LS10683,customer283@example.com,TikTok,Video showing the pillow,Buying a gift,Return process,1-4 weeks ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/24/2026 03:22:00,#LS10684,customer284@example.com,my husband Dave kept stealing mine,Influencer or creator content,Sale or discount,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,
+09/28/2026 23:20:00,#LS10685,customer285@example.com,Chiropractor or physical therapist,Recommendation from friend or family,Saw it one too many times,Firmness for my sleep position,1-4 weeks ago,Shop Pay,Side sleeper,
+12/03/2026 09:05:00,#LS10686,customer286@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Price,1-4 weeks ago,Shop Pay,Back sleeper,
+11/24/2026 01:35:00,#LS10687,customer287@example.com,Podcast ad,100-night trial,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Afterpay or Klarna,Stomach sleeper,Love it!
+09/26/2026 13:17:00,#LS10688,customer288@example.com,Google search,Customer reviews,Moving or new mattress,Price,1-3 months ago,Shop Pay,Stomach sleeper,
+09/12/2026 09:41:00,#LS10689,customer289@example.com,Google search,Customer reviews,Sale or discount,Too good to be true,3-6 months ago,PayPal,Combination,
+11/30/2026 08:02:00,#LS10690,customer290@example.com,Podcast ad,Customer reviews,Old pillow wore out,Whether it would actually work,More than 6 months ago,Afterpay or Klarna,Back sleeper,Took a week to adjust but worth it
+12/03/2026 09:06:00,#LS10691,customer291@example.com,TikTok,Video showing the pillow,Saw it one too many times,Whether it would actually work,1-4 weeks ago,Afterpay or Klarna,Back sleeper,
+11/23/2026 08:36:00,#LS10692,customer292@example.com,Friend or family member,Recommendation from friend or family,Old pillow wore out,No concerns,1-3 months ago,Afterpay or Klarna,Side sleeper,Took a week to adjust but worth it
+11/08/2026 23:57:00,#LS10693,customer293@example.com,Chiropractor or physical therapist,Recommendation from a professional,Neck or back pain got worse,Too good to be true,1-3 months ago,PayPal,Side sleeper,
+09/21/2026 03:12:00,#LS10694,customer294@example.com,Instagram,Influencer or creator content,Ongoing poor sleep,Whether it would actually work,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/20/2026 08:03:00,#LS10695,customer295@example.com,Podcast ad,Customer reviews,Moving or new mattress,Firmness for my sleep position,1-4 weeks ago,Credit or debit card,Side sleeper,
+09/28/2026 11:18:00,#LS10696,customer296@example.com,Podcast ad,100-night trial,Neck or back pain got worse,Price,3-6 months ago,Shop Pay,Side sleeper,Love it!
+11/11/2026 04:01:00,#LS10697,customer297@example.com,Podcast ad,100-night trial,Neck or back pain got worse,Firmness for my sleep position,1-4 weeks ago,Afterpay or Klarna,Stomach sleeper,Love it!
+12/03/2026 13:07:00,#LS10698,customer298@example.com,Friend or family member,Recommendation from friend or family,Neck or back pain got worse,No concerns,1-3 months ago,Credit or debit card,Back sleeper,Love it!
+11/08/2026 10:10:00,#LS10699,customer299@example.com,Review site or blog,Price or discount,Old pillow wore out,Whether it would actually work,Less than a week ago,Shop Pay,Back sleeper,Love it!
+12/03/2026 07:04:00,#LS10700,customer300@example.com,Podcast ad,Influencer or creator content,Sale or discount,test,3-6 months ago,Credit or debit card,Side sleeper,
+11/11/2026 09:37:00,#LS10701,customer301@example.com,Chiropractor or physical therapist,Video showing the pillow,Ongoing poor sleep,Whether it would actually work,More than 6 months ago,Shop Pay,Side sleeper,
+11/09/2026 06:22:00,#LS10702,customer302@example.com,Other,100-night trial,Saw it one too many times,Firmness for my sleep position,1-4 weeks ago,Afterpay or Klarna,Stomach sleeper,
+12/03/2026 22:24:00,#LS10703,customer303@example.com,Podcast ad,Recommendation from friend or family,Neck or back pain got worse,Whether it would actually work,1-4 weeks ago,Credit or debit card,Side sleeper,Took a week to adjust but worth it
+10/05/2026 01:39:00,#LS10704,customer304@example.com,Google search,Customer reviews,Moving or new mattress,No concerns,1-3 months ago,Shop Pay,Combination,Love it!
+09/21/2026 11:22:00,#LS10705,customer305@example.com,Instagram,Customer reviews,Moving or new mattress,Too good to be true,1-4 weeks ago,PayPal,Side sleeper,Took a week to adjust but worth it
+11/14/2026 22:50:00,#LS10706,customer306@example.com,Instagram,Influencer or creator content,Ongoing poor sleep,Firmness for my sleep position,1-4 weeks ago,Afterpay or Klarna,Back sleeper,Wish it came in a king size
+10/26/2026 15:07:00,#LS10707,customer307@example.com,Google search,Customer reviews,Moving or new mattress,Price,1-4 weeks ago,Credit or debit card,Back sleeper,
+10/26/2026 21:04:00,#LS10708,customer308@example.com,Podcast ad,Customer reviews,Neck or back pain got worse,Return process,3-6 months ago,Shop Pay,Back sleeper,
+11/01/2026 07:38:00,#LS10709,customer309@example.com,Friend or family member,100-night trial,Neck or back pain got worse,Whether it would actually work,3-6 months ago,Credit or debit card,Side sleeper,Wish it came in a king size
+09/13/2026 03:48:00,#LS10710,customer310@example.com,TikTok,Recommendation from a professional,Old pillow wore out,Too good to be true,1-3 months ago,Credit or debit card,Combination,Love it!
+10/11/2026 10:43:00,#LS10711,customer311@example.com,Friend or family member,Recommendation from friend or family,Sale or discount,No concerns,1-3 months ago,Afterpay or Klarna,Side sleeper,
+11/09/2026 23:10:00,#LS10712,customer312@example.com,Facebook,Recommendation from a professional,Ongoing poor sleep,Price,Less than a week ago,Shop Pay,Back sleeper,Wish it came in a king size
+09/15/2026 07:42:00,#LS10713,customer313@example.com,TikTok,Video showing the pillow,Sale or discount,Too good to be true,Less than a week ago,PayPal,Combination,
+09/06/2026 20:58:00,#LS10714,customer314@example.com,Google search,Customer reviews,Old pillow wore out,Whether it would actually work,Less than a week ago,Credit or debit card,Combination,Took a week to adjust but worth it
+09/06/2026 13:12:00,#LS10715,customer315@example.com,Instagram,Video showing the pillow,Neck or back pain got worse,Firmness for my sleep position,3-6 months ago,Credit or debit card,Side sleeper,
+11/14/2026 11:04:00,#LS10716,customer316@example.com,Chiropractor or physical therapist,Video showing the pillow,Old pillow wore out,Whether it would actually work,More than 6 months ago,PayPal,Back sleeper,Wish it came in a king size
+11/22/2026 18:24:00,#LS10717,customer317@example.com,,,,,,,,
+10/19/2026 08:27:00,#LS10718,customer318@example.com,Podcast ad,Customer reviews,Sale or discount,Too good to be true,3-6 months ago,Credit or debit card,Back sleeper,
+10/19/2026 00:31:00,#LS10719,customer319@example.com,TikTok,Recommendation from a professional,Sale or discount,Price,1-3 months ago,Credit or debit card,Side sleeper,
+</script>
+<script>
+"use strict";
+/* ---------- Taxonomy (mirrors src/consumer_insight_agent/taxonomy.py) ---------- */
+const PAIN={"Price / value":["expensive","overpriced","pricey","not worth","too much money","cheaper","price is high","costly"],"Shipping & delivery":["shipping","delivery","arrived late","took forever","delayed","never arrived","tracking","slow to arrive"],"Quality & durability":["broke","broken","fell apart","ripped","tore","flimsy","cheaply made","poor quality","stopped working","worn out","lumpy","flattened","lost its shape"],"Size & fit":["too small","too big","too firm","too soft","too thick","too thin","sizing","didn't fit","doesn't fit","runs small","runs large"],"Customer service":["customer service","support","no response","never responded","rude","unhelpful","ignored my email"],"Returns & refunds":["return","refund","exchange","restocking fee"],"Smell / materials":["smell","odor","chemical","off-gassing","itchy","synthetic"],"Expectations vs. ads":["misleading","not as pictured","not as advertised","looks different","false advertising","photos"],"Setup & ease of use":["confusing","hard to use","instructions","complicated","difficult to"]};
+const MOTIV={"Pain relief / health":["neck pain","back pain","pain","ache","stiff","chiropractor","physical therapist","doctor recommended","migraine","headache"],"Better sleep / performance":["sleep better","sleeping better","slept","wake up","rested","insomnia","toss and turn","deep sleep"],"Gifting":["gift","present","birthday","christmas","for my mom","for my dad","for my husband","for my wife","anniversary"],"Upgrade / replacement":["replace","replacement","upgrade","old one","tried everything","tried so many","finally found"],"Social proof":["recommended","friend told","saw on","tiktok","instagram","reviews","influencer","podcast"],"Self-care / treat":["treat myself","self care","self-care","luxury","splurge","deserve"],"Values (natural, sustainable)":["natural","organic","sustainable","eco","non-toxic","ethical","small business"]};
+const OBJ={"Price hesitation":["hesitant","price","expensive","worth it","worth the money","investment","on sale","discount"],"Skepticism / trust":["skeptical","sceptical","doubt","too good to be true","gimmick","scam","didn't believe","wasn't sure"],"Risk / commitment":["trial","risk","return policy","guarantee","money back","nights to try"],"Fit uncertainty":["side sleeper","back sleeper","stomach sleeper","which size","which one","not sure if"],"Adjustment period":["took a few nights","getting used","adjust","first few days","first week","break in"]};
+const PLAYBOOK={"Pain relief / health":["Relief you can feel","Lead with the problem the product solves, in the customer's own words.","Before/after testimonials, expert or clinician endorsement","UGC testimonial, problem/solution video"],"Better sleep / performance":["Wake up different","Sell the outcome (energy, mood, mornings), not the features.","Customer quotes about mornings, sleep-tracker screenshots","Morning-routine UGC, day-in-the-life"],"Gifting":["The gift they'll actually use","Position as a thoughtful, practical gift with an emotional payoff.","Gift reaction content, gift-wrap/bundle offers","Seasonal static, gift guide carousel"],"Upgrade / replacement":["The last one you'll buy","Speak to people who've tried everything; frame it as the end of the search.","'I tried X, Y, Z' reviews, comparison charts","Us-vs-them static, founder story"],"Social proof":["Join the people who switched","Lean on volume and specificity of reviews.","Review count, star rating, press/influencer quotes","Review compilation, 'TikTok made me buy it'"],"Self-care / treat":["You deserve better","Permission to invest in yourself.","Aspirational lifestyle content, premium unboxing","Aesthetic static, unboxing video"],"Values (natural, sustainable)":["Good for you, good for the planet","Make the values tangible: materials, sourcing, certifications.","Certifications, material close-ups, sourcing story","Ingredient/material breakdown, founder story"],"Price hesitation":["Worth every penny","Reframe price as cost-per-use or versus the cost of the problem.","Cost-per-night math, durability claims, guarantee","Objection-handling static, FAQ carousel"],"Skepticism / trust":["Don't take our word for it","Let skeptics-turned-believers do the talking.","'I was skeptical but...' reviews, third-party ratings","Skeptic testimonial, review screenshot ads"],"Risk / commitment":["Try it risk-free","Remove the risk. Make the trial/guarantee the hero.","Trial length, return stats, guarantee terms","Offer-led static, guarantee badge"],"Fit uncertainty":["Made for how you sleep","Help people self-select the right option.","Quiz, size guide, persona-specific testimonials","Quiz funnel, 'which one is for you' carousel"],"Adjustment period":["Give it a week","Set expectations up front to prevent early returns.","'Night 1 vs night 7' testimonials","Expectation-setting video, post-purchase email"]};
+const OPERATIONAL=new Set(["Shipping & delivery","Quality & durability","Customer service","Returns & refunds","Smell / materials"]);
+const PAIN_TO_TERR={"Price / value":"Price hesitation","Size & fit":"Fit uncertainty","Expectations vs. ads":"Adjustment period","Setup & ease of use":"Adjustment period"};
+
+/* ---------- Sentiment: compact lexicon with negation, intensifiers and "but" weighting ---------- */
+const LEX=Object.fromEntries(`love 3,loved 3,amazing 3,perfect 3,best 3,excellent 3,fantastic 3,wonderful 3,awesome 3,incredible 3,heaven 3,great 2.5,happy 2.5,lovely 2.5,recommend 2,comfortable 2,comfy 2,good 2,nice 2,better 1.5,helpful 2,easy 1.5,fast 1.5,quick 1.5,rested 2,relief 2,gone 1,solid 1.5,worth 1.5,favorite 2.5,beautiful 2.5,glad 2,pleased 2,satisfied 2,convert 1.5,impressed 2.5,soft 1,supportive 1.5,quality 1,deeper 1.5,energy 1.5,practical 1.5,enjoy 2,fine 0.8,okay 0.5,ok 0.5,works 1.5,worked 1.5,thank 1.5,thanks 1.5,hate 3,terrible -3,awful -3,worst -3,horrible -3,broke -2,broken -2.2,poor -2,bad -2.2,disappointed -2.5,disappointing -2.5,waste -2.5,refused -2,ignored -2,rude -2.5,flimsy -2,cheap -1.2,uncomfortable -2,pain -1.5,ache -1.5,ached -1.5,sore -1.5,stiff -1.2,stiffness -1.2,itchy -1.5,smell -1,lumpy -1.5,flat -1,late -1.5,delayed -1.5,slow -1.2,problem -1.5,issue -1.2,issues -1.2,missing -1.5,hassle -2,confusing -1.5,expensive -1.2,overpriced -2.2,pricey -1,scam -3,misleading -2.5,worried -1.5,worry -1.5,skeptical -1,hesitant -1,rough -1.5,weird -1,annoying -2,headache -1.5,headaches -1.5,migraines -1.5,insomnia -1.2,groggy -1.2,struggle -1.5,ripped -2,fell -0.8,never -0.5,returned -1,refund -0.8,unhelpful -2,fear -2,scared -2,concern -1,concerns -1,false -1.2,leaked -2,greasy -1.5,irritation -2,breakout -2`.split(",").map(p=>{const i=p.lastIndexOf(" ");return[p.slice(0,i),+p.slice(i+1)]}));
+const NEG=new Set(["not","no","never","isn't","wasn't","don't","didn't","doesn't","couldn't","can't","won't","hasn't","haven't","nothing","without"]);
+const BOOST={very:1.3,really:1.25,so:1.2,extremely:1.4,super:1.3,totally:1.2,absolutely:1.3,genuinely:1.2,honestly:1.1};
+function sentiment(text){
+  const t=text.toLowerCase().replace(/[’]/g,"'");
+  const parts=t.split(/\bbut\b/);let total=0;
+  parts.forEach((part,pi)=>{const w=pi<parts.length-1?.6:(parts.length>1?1.4:1);const toks=part.match(/[a-z']+/g)||[];
+    toks.forEach((tok,i)=>{let v=LEX[tok];if(v===undefined)return;const b=BOOST[toks[i-1]];if(b)v*=b;
+      for(let j=Math.max(0,i-3);j<i;j++){if(NEG.has(toks[j])||toks[j].endsWith("n't")){v*=-.74;break}}total+=v*w})});
+  if(/!/.test(t))total*=1.1;return +(total/Math.sqrt(total*total+15)).toFixed(3);
+}
+const label=s=>s>=.25?"positive":s<=-.25?"negative":"mixed";
+
+/* ---------- Review engine ---------- */
+const ALIASES={text:["text","review","review_text","body","content","comment","review_body","response","review content"],title:["title","review_title","headline","summary"],rating:["rating","stars","score","star_rating","review_score","review rating"]};
+const findCol=(cols,al)=>{const low=Object.fromEntries(cols.map(c=>[c.toLowerCase().trim(),c]));for(const a of al)if(low[a])return low[a];return null};
+const scrub=t=>t.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g,"[email]").replace(/https?:\/\/\S+/g,"[link]").replace(/\+?\d[\d\s().-]{7,}\d/g,"[phone]");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=x=>Math.round(x*100)+"%";
+
+function compile(lex){return Object.entries(lex).map(([n,terms])=>[n,new RegExp("\\b(?:"+terms.map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","i")])}
+function extract(reviews,lex,lens){
+  const themes={};compile(lex).forEach(([n])=>themes[n]={name:n,ids:new Set(),ev:[]});
+  const pats=compile(lex);
+  reviews.forEach(r=>r.sents.forEach(s=>pats.forEach(([n,re])=>{if(re.test(s.text)){themes[n].ids.add(r.id);themes[n].ev.push({id:r.id,text:s.text,s:s.s})}})));
+  if(lens==="pain"){const by=Object.fromEntries(reviews.map(r=>[r.id,r.s]));Object.values(themes).forEach(t=>{t.ev=t.ev.filter(e=>e.s<=-.4||by[e.id]<.25);t.ids=new Set(t.ev.map(e=>e.id))})}
+  return Object.values(themes).filter(t=>t.ids.size).map(t=>({...t,n:t.ids.size,avg:t.ev.reduce((a,e)=>a+e.s,0)/t.ev.length})).sort((a,b)=>b.n-a.n);
+}
+function quotes(t,k=3,neg=false){const seen=new Set(),out=[];
+  [...t.ev].sort((a,b)=>{const r=e=>(neg?-e.s:Math.abs(e.s))+.5*Math.min(e.text.length,120)/120;return r(b)-r(a)})
+  .forEach(e=>{if(out.length<k&&!seen.has(e.id)&&e.text.length>=25){seen.add(e.id);out.push(e.text)}});return out}
+
+const STOP=new Set("a about above after again against all am an and any are as at be because been before being below between both but by can could did do does doing down during each few for from further had has have having he her here hers herself him himself his how i if in into is it its itself just me more most my myself no nor not now of off on once only or other our ours out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with would you your yours yourself i'm i've it's i'd don't didn't can't isn't wasn't doesn't product love great good really like bought buy one get got also much well even use used pillow pillows it's he's she's we're they're".split(" "));
+function rng(seed){return()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296}}
+function segment(reviews,motivations){
+  const n=reviews.length;if(n<6)return[];
+  const docs=reviews.map(r=>(r.text.toLowerCase().match(/[a-z']{3,}/g)||[]).filter(w=>!STOP.has(w)));
+  const df={};docs.forEach(d=>new Set(d).forEach(w=>df[w]=(df[w]||0)+1));
+  const vocab=Object.keys(df).filter(w=>df[w]>=2&&df[w]<=.6*n).sort((a,b)=>df[b]-df[a]).slice(0,1500);
+  if(vocab.length<3)return[];const idx=Object.fromEntries(vocab.map((w,i)=>[w,i]));
+  const X=docs.map(d=>{const v=new Float64Array(vocab.length);d.forEach(w=>{if(idx[w]!==undefined)v[idx[w]]+=1});
+    for(let i=0;i<v.length;i++)if(v[i])v[i]*=Math.log((1+n)/(1+df[vocab[i]]))+1;const nm=Math.hypot(...v)||1;for(let i=0;i<v.length;i++)v[i]/=nm;return v});
+  const k=n>=12?Math.min(6,Math.max(3,Math.round(Math.sqrt(n/8)))):2;
+  const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+  let best=null;
+  for(let run=0;run<6;run++){const R=rng(42+run);let C=[X[Math.floor(R()*n)].slice()];
+    while(C.length<k){const d=X.map(x=>Math.min(...C.map(c=>2-2*dot(x,c))));const tot=d.reduce((a,b)=>a+b,0);let r=R()*tot,i=0;while(r>d[i]&&i<n-1){r-=d[i];i++}C.push(X[i].slice())}
+    let lab=new Array(n).fill(0);
+    for(let it=0;it<40;it++){const nl=X.map(x=>{let bi=0,bv=-1;C.forEach((c,ci)=>{const v=dot(x,c);if(v>bv){bv=v;bi=ci}});return bi});
+      const same=nl.every((l,i)=>l===lab[i]);lab=nl;
+      C=C.map((c,ci)=>{const m=X.filter((_,i)=>lab[i]===ci);if(!m.length)return c;const v=new Float64Array(vocab.length);m.forEach(x=>{for(let i=0;i<v.length;i++)v[i]+=x[i]/m.length});return v});
+      if(same&&it)break}
+    const inertia=X.reduce((a,x,i)=>a+(1-dot(x,C[lab[i]])),0);if(!best||inertia<best.inertia)best={C,lab,inertia}}
+  const mot={};motivations.forEach(t=>t.ids.forEach(id=>(mot[id]=mot[id]||[]).push(t.name)));
+  return best.C.map((c,ci)=>{const mem=reviews.filter((_,i)=>best.lab[i]===ci);if(!mem.length)return null;
+    const terms=[...c].map((v,i)=>[v,vocab[i]]).sort((a,b)=>b[0]-a[0]).slice(0,6).map(x=>x[1]);
+    const counts={};mem.forEach(r=>(mot[r.id]||[]).forEach(m=>counts[m]=(counts[m]||0)+1));
+    const dom=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||null;
+    let ex=mem[0],bv=-1;reviews.forEach((r,i)=>{if(best.lab[i]===ci){const v=dot(X[i],c);if(v>bv){bv=v;ex=r}}});
+    const avg=mem.reduce((a,r)=>a+r.s,0)/mem.length;const rt=mem.filter(r=>r.rating!=null);
+    const mood=avg>=.35?"Advocates":avg<=-.1?"Detractors":"Fence-sitters";
+    return{name:(dom||terms[0].replace(/^./,m=>m.toUpperCase())),mood,size:mem.length,share:mem.length/n,terms,avg,rating:rt.length?rt.reduce((a,r)=>a+r.rating,0)/rt.length:null,ex:ex.text}}).filter(Boolean).sort((a,b)=>b.size-a.size);
+}
+function territories(mo,ob,pa,n){const T={};
+  const add=(t,key,role,w)=>{const p=PLAYBOOK[key];if(!p)return;const score=w*t.n/n*(1+Math.abs(t.avg));if(T[p[0]]&&T[p[0]].score>=score)return;
+    T[p[0]]={name:p[0],role,src:t.name,score,msg:p[1],proof:p[2],formats:p[3],lang:quotes(t,2)}};
+  mo.forEach(t=>add(t,t.name,"Lead with",1));ob.forEach(t=>add(t,t.name,"Handle the objection",.9));pa.forEach(t=>PAIN_TO_TERR[t.name]&&add(t,PAIN_TO_TERR[t.name],"Pre-empt the complaint",.8));
+  const ops=pa.filter(t=>OPERATIONAL.has(t.name)).map(t=>({name:t.name,n:t.n,share:t.n/n,q:quotes(t,1,true)[0]||""}));
+  return{terr:Object.values(T).sort((a,b)=>b.score-a.score).slice(0,6),ops}}
+
+function analyzeReviews(rows,cols,brand){
+  const tc=cols.text,ti=cols.title,rc=cols.rating;const seen=new Set();let id=0;const reviews=[];
+  rows.forEach(r=>{let text=String(r[tc]??"").trim();if(ti&&r[ti])text=String(r[ti]).trim().replace(/\.?$/,". ")+text;text=scrub(text.replace(/\s+/g," "));
+    if(text.length<15||seen.has(text))return;seen.add(text);const rating=rc?parseFloat(r[rc]):NaN;const ts=sentiment(text);
+    const s=isNaN(rating)?ts:+(.5*ts+.5*((rating-3)/2)).toFixed(3);
+    reviews.push({id:++id,text,rating:isNaN(rating)?null:rating,s,sents:text.split(/(?<=[.!?])\s+/).filter(Boolean).map(x=>({text:x.trim(),s:sentiment(x)}))})});
+  if(!reviews.length)throw new Error("No usable reviews found. Check that the text column has full sentences.");
+  const pa=extract(reviews,PAIN,"pain"),mo=extract(reviews,MOTIV,"mot"),ob=extract(reviews,OBJ,"obj");
+  const {terr,ops}=territories(mo,ob,pa,reviews.length);
+  return{kind:"reviews",brand,n:reviews.length,reviews,pa,mo,ob,segs:segment(reviews,mo),terr,ops}}
+
+/* ---------- Survey engine (mirrors survey.py) ---------- */
+const ROLES=["channel","influence","trigger","objection","timing","payment"];
+const ROLE_TITLE={channel:"Where buyers first heard about you",influence:"What most influenced the purchase",trigger:"What made them buy now",objection:"Biggest concern before buying",timing:"Consideration window",payment:"How they paid"};
+const ROLE_NOTE={channel:"Self-reported attribution. The gap versus platform-reported conversions is your word-of-mouth and dark-social share.",influence:"What did the persuading. Creative proof should come from here.",trigger:"The moment of need. Build creative and audiences around it.",objection:"What ads and landing pages must answer before checkout.",timing:"How long people deliberate before buying. Use it to set retargeting and attribution windows.",payment:"Who actually pays shapes the offer: financing, funding guidance, gifting."};
+const GUESS=[["timing",/when.*(first|hear)|how long/i],["channel",/hear|heard|find|found|discover|where did/i],["influence",/influenc|convinc/i],["objection",/concern|hesita|almost|worr|stop/i],["payment",/\bpay/i],["trigger",/decide|why.*(buy|purchas)|made you|buy now/i]];
+const OPLAYS=[[/too good|skeptic|sceptic|trust|believ|scam|gimmick/i,"Don't take our word for it","Let skeptics-turned-believers do the talking: 'I was skeptical but...' reviews and third-party ratings."],[/return|refund|trial|guarantee|risk/i,"Try it risk-free","Make the trial or guarantee the hero of the ad, not the fine print."],[/firm|fit|size|position|which one/i,"Find your fit","Help people pick the right option: a quiz, a fit guide, testimonials from people like them."],[/cost|price|expens|afford/i,"Worth every penny","Reframe price against the cost of the problem; surface funding, financing and payment options in the ad, not at checkout."],[/effective|work|accura|false|reliab/i,"Proof it works","Lead with evidence: demo footage, accuracy data, real-world results stories."],[/compar|other|alternative|competitor/i,"Why us, not them","Side-by-side comparison content; name the trade-offs honestly."],[/setup|set up|ease|install|use/i,"Up and running in minutes","Show setup end to end in under 60 seconds."],[/privacy|data|security/i,"Your data stays yours","Explain where data lives and who can see it, in plain language."],[/insurance|coverage|fund/i,"We'll help you pay for it","Make coverage and funding guidance a hero message."]];
+const MPLAYS=[[/pain|ache|injur|stiff/i,"Relief you can feel","Lead with the problem in the customer's own words; before/after testimonials."],[/gift|present/i,"The gift they'll actually use","Gift-led creative and bundles timed to gifting moments."],[/sale|discount|price|deal/i,"Give them a reason to buy now","Offer-led creative around a clear promo calendar; don't train buyers to wait for sales."],[/wore out|worn|replace|old |new mattress|moving/i,"The upgrade moment","Target life events (moving, new mattress) and 'time to replace' reminders."],[/trial|guarantee|risk/i,"Try it risk-free","Make the trial or guarantee the hero of the ad, not the fine print."],[/influencer|creator|tiktok|instagram|one too many/i,"Creator-led proof","Scale creator and UGC content; it is doing the persuading."],[/poor sleep|sleep/i,"Wake up different","Sell the outcome (mornings, energy, mood), not the features."],[/peace of mind|worry|safe/i,"Peace of mind, every night","Sell the emotional outcome: sleeping again, worrying less."],[/diagnos|health event|recent|incident/i,"The moment that changes everything","Meet people at the trigger moment with urgent, empathetic creative."],[/doctor|specialist|clinic|hospital|provider/i,"Recommended by the experts","Clinician-facing content and 'my doctor recommended it' testimonials."],[/review|testimonial|parent|caregiver|family|friend|community|facebook discussion/i,"From people like you","UGC and community testimonials outperform polished brand claims here."],[/website|video|demo/i,"See it to believe it","Demo-led video; your site is doing persuasive work, so send traffic to it."],[/foundation|organization|charity|support group|webinar/i,"Trusted by the organizations you trust","Partnerships and co-branded content with community organizations."],[/fund|grant|waiver|insurance|approval/i,"Funding unlocks the sale","Retarget people waiting on funding; remind them when budgets reset."]];
+const JUNK=new Set(["","n","na","n/a","test","none","-","."]);
+function analyzeSurvey(rows,map,brand,hide){
+  const hideRe=hide?new RegExp(hide.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"):null;
+  const clean=v=>{if(v==null)return null;let t=String(v).replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/\s+/g," ").trim();if(JUNK.has(t.toLowerCase().replace(/\.$/,"")))return null;if(hideRe)t=t.replace(hideRe,"the brand");return t?t[0].toUpperCase()+t.slice(1):null};
+  const roles=ROLES.filter(r=>map[r]);const data=rows.map(r=>Object.fromEntries(roles.map(k=>[k,clean(r[map[k]])]))).filter(r=>roles.some(k=>r[k]));
+  if(!data.length)throw new Error("No answers found in the columns you picked.");
+  const dists={};roles.forEach(k=>{const c={};let n=0;data.forEach(r=>{if(r[k]){c[r[k]]=(c[r[k]]||0)+1;n++}});
+    const keep=Object.entries(c).filter(([,v])=>v>=5).sort((a,b)=>b[1]-a[1]);const pooled=Object.values(c).filter(v=>v<5).reduce((a,b)=>a+b,0);
+    const rows_=keep.map(([a,v])=>[a,v,v/n]);if(pooled)rows_.push(["Other (write-ins, not shown)",pooled,pooled/n]);dists[k]={n,rows:rows_}});
+  let crosstab=null;
+  if(dists.channel&&dists.objection){const ch=topRows(dists.channel,6).map(r=>r[0]),ob=topRows(dists.objection,6).map(r=>r[0]).filter(a=>!/^no(ne)?\b/i.test(a)).slice(0,4);
+    const values=ch.map(c=>{const sub=data.filter(r=>r.channel===c&&ob.includes(r.objection));return ob.map(o=>sub.length?Math.round(100*sub.filter(r=>r.objection===o).length/sub.length):0)});
+    crosstab={index:ch,columns:ob,values}}
+  return{kind:"survey",brand,n:data.length,dists,crosstab,plays:surveyPlays(dists)}}
+function topRows(d,k){return d.rows.filter(r=>!r[0].startsWith("Other (write")).slice(0,k)}
+function surveyPlays(dists){const P={};const add=(a,sh,rules,role)=>{for(const [re,name,msg] of rules)if(re.test(a)){if(!P[name]||P[name].share<sh)P[name]={territory:name,role,evidence:`${a} (${pct(sh)})`,message:msg,share:sh};return}};
+  if(dists.objection)topRows(dists.objection,4).forEach(([a,,s])=>add(a,s,OPLAYS,"Handle the objection"));
+  ["trigger","influence"].forEach(k=>dists[k]&&topRows(dists[k],4).forEach(([a,,s])=>add(a,s,MPLAYS,"Lead with")));
+  if(dists.payment)topRows(dists.payment,4).forEach(([a,,s])=>add(a,s,MPLAYS.filter(m=>m[1]==="Funding unlocks the sale"),"Lead with"));
+  return Object.values(P).sort((a,b)=>b.share-a.share)}
+
+/* ---------- Rendering ---------- */
+const $=id=>document.getElementById(id);
+const sColor=s=>s>=.25?"var(--good)":s<=-.25?"var(--bad)":"var(--warn)";
+const moodPill=m=>`<span class="pill ${m==="Advocates"?"good":m==="Detractors"?"bad":"mid"}">${m}</span>`;
+function clearSections(){["lensSec","segSec","terrSec","opsSec","surveySec"].forEach(i=>$(i).innerHTML="")}
+function stat(k,v,s,extra="",sm=false){return`<div class="stat"><div class="k">${k}</div><div class="v${sm?" sm":""}">${v}</div>${s?`<div class="s">${s}</div>`:""}${extra}</div>`}
+
+function renderReviews(R){
+  clearSections();$("opsSec").before($("terrSec"));$("ctxTitle").textContent=R.brand;$("ctxMeta").innerHTML=`<span class="num">${R.n}</span> reviews analyzed`;
+  const rt=R.reviews.filter(r=>r.rating!=null),avgR=rt.length?rt.reduce((a,r)=>a+r.rating,0)/rt.length:null;
+  const c={positive:0,mixed:0,negative:0};R.reviews.forEach(r=>c[label(r.s)]++);
+  const split=`<div class="split" aria-hidden="true"><i style="width:${pct(c.positive/R.n)};background:var(--good)"></i><i style="width:${pct(c.mixed/R.n)};background:var(--warn)"></i><i style="width:${pct(c.negative/R.n)};background:var(--bad)"></i></div><div class="legend"><span>${pct(c.positive/R.n)} pos</span><span>${pct(c.mixed/R.n)} mixed</span><span>${pct(c.negative/R.n)} neg</span></div>`;
+  $("stats").innerHTML=stat("Reviews",`<span class="num">${R.n}</span>`,avgR?`avg. <span class="num">${avgR.toFixed(2)}</span>★`:"no ratings in file")+stat("Sentiment",pct(c.positive/R.n)+" positive","",split)
+    +stat("#1 reason to buy",R.mo[0]?esc(R.mo[0].name):"–",R.mo[0]?`${R.mo[0].n} reviews · ${pct(R.mo[0].n/R.n)}`:"",'',true)
+    +stat("Test first",R.terr[0]?esc(R.terr[0].name):"–",R.terr[0]?esc(R.terr[0].role):"",'',true);
+  const lens=(title,hint,themes,color,neg,key)=>`<div class="card"><h3>${title}<small>${themes.length} themes</small></h3><p class="hint">${hint}</p>${themes.length?themes.map((t,i)=>{const id=`${key}${i}`;return`<button class="theme" aria-expanded="false" aria-controls="${id}" data-q="${id}"><span class="nm">${esc(t.name)}</span><span class="ct">${t.n} · ${pct(t.n/R.n)}</span><span class="track"><i style="width:${Math.max(4,t.n/R.n*100/ (themes[0].n/R.n))}%;background:${color}"></i></span></button><div class="quotes" id="${id}">${quotes(t,3,neg).map(q=>`<blockquote><mark>${esc(q)}</mark></blockquote>`).join("")}</div>`}).join(""):`<p class="empty">Nothing detected.</p>`}</div>`;
+  $("lensSec").innerHTML=`<div class="sech"><h2>Three lenses</h2><p>Click any theme to see the exact customer sentences behind it.</p></div><div class="lenses">${lens("Why they buy","Motivations. These are your lead angles.",R.mo,"var(--accent)",false,"m")}${lens("What almost stopped them","Objections to answer in ads and on the landing page.",R.ob,"var(--warn)",false,"o")}${lens("What goes wrong","Pain points, counted only in negative contexts.",R.pa,"var(--bad)",true,"p")}</div>`;
+  $("segSec").innerHTML=R.segs.length?`<div class="sech"><h2>Audience segments</h2><p>Reviewers grouped by how they talk about the product.</p></div><div class="segs">${R.segs.map(s=>`<div class="card seg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="size">${pct(s.share)}<small>${s.size} reviews</small></div>${moodPill(s.mood)}</div><h3 style="margin-top:10px">${esc(s.name)}</h3><div class="hint">${s.rating?`avg. ${s.rating.toFixed(1)}★ · `:""}sentiment <span class="num" style="color:${sColor(s.avg)}">${s.avg>=0?"+":""}${s.avg.toFixed(2)}</span></div><div class="terms">${s.terms.map(t=>`<span>${esc(t)}</span>`).join("")}</div><blockquote><mark>${esc(s.ex.length>220?s.ex.slice(0,217)+"…":s.ex)}</mark></blockquote></div>`).join("")}</div>`:"";
+  $("terrSec").innerHTML=`<div class="sech"><h2>Messaging territories to test</h2><p>Ranked by how many customers raise it × how strongly they feel.</p></div><div class="card">${R.terr.map((t,i)=>`<div class="terr"><div class="rank">${String(i+1).padStart(2,"0")}</div><div><h3>${esc(t.name)} <span class="pill ${t.role==="Lead with"?"acc":t.role.startsWith("Handle")?"mid":"bad"}">${t.role}</span></h3><dl><dt>Built from</dt><dd>${esc(t.src)}</dd><dt>Core message</dt><dd>${esc(t.msg)}</dd><dt>Proof</dt><dd>${esc(t.proof)}</dd><dt>Formats</dt><dd>${esc(t.formats)}</dd>${t.lang.length?`<dt>Use their words</dt><dd>${t.lang.map(q=>`<mark>${esc(q)}</mark>`).join("<br>")}</dd>`:""}</dl></div></div>`).join("")||`<p class="empty">No territories yet.</p>`}</div>`;
+  $("opsSec").innerHTML=R.ops.length?`<div class="sech"><h2>Fix before you scale</h2><p>Ads can't fix these. More spend sends more people into them.</p></div><div class="ops">${R.ops.map(o=>`<div class="op ${o.share>=.08?"hi":""}"><span class="stripe"></span><div><strong>${esc(o.name)}</strong><div class="q">“${esc(o.q)}”</div></div><span class="num">${o.n} · ${pct(o.share)}</span></div>`).join("")}</div>`:"";
+  $("method").textContent="Method: lexicon sentiment blended with star ratings · sentence-level theme tagging · TF-IDF + k-means segments. A starting hypothesis to validate with creative tests.";
+  document.querySelectorAll(".theme").forEach(b=>b.addEventListener("click",()=>{const q=$(b.dataset.q),on=b.getAttribute("aria-expanded")!=="true";b.setAttribute("aria-expanded",on);q.classList.toggle("on",on)}));
+}
+
+function renderSurvey(S){
+  clearSections();$("ctxTitle").textContent=S.brand;$("ctxMeta").innerHTML=`<span class="num">${S.n.toLocaleString()}</span> survey responses${S.demo?" · anonymized client data":""}`;
+  const t=k=>S.dists[k]&&topRows(S.dists[k],1)[0];
+  $("stats").innerHTML=[["Responses",`<span class="num">${S.n.toLocaleString()}</span>`,"post-purchase survey"],["Buy-now trigger",t("trigger")?esc(t("trigger")[0]):"–",t("trigger")?pct(t("trigger")[2])+" of buyers":""],["Biggest concern",t("objection")?esc(t("objection")[0]):"–",t("objection")?pct(t("objection")[2])+" of buyers":""],["Top first touch",t("channel")?esc(t("channel")[0]):"–",t("channel")?pct(t("channel")[2])+" of buyers":""]].map(([k,v,s],i)=>stat(k,v,s,"",i>0)).join("");
+  const dist=k=>{const d=S.dists[k];if(!d)return"";const mx=Math.max(...d.rows.map(r=>r[2]));return`<div class="card"><h3>${ROLE_TITLE[k]}<small>n=${d.n.toLocaleString()}</small></h3><p class="hint">${ROLE_NOTE[k]}</p>${d.rows.slice(0,9).map(([a,c,s])=>`<div class="drow${a.startsWith("Other (write")?" other":""}"><span>${esc(a)}</span><span class="p">${pct(s)}</span><span class="t"><i style="width:${s/mx*100}%"></i></span></div>`).join("")}</div>`};
+  let heat="";if(S.crosstab&&S.crosstab.index.length){const X=S.crosstab;
+    heat=`<div class="sec"><div class="sech"><h2>Concerns by acquisition channel</h2><p>Of buyers who first heard via each channel, what they worried about most. Tailor creative per channel.</p></div><div class="heat"><table><thead><tr><th>First heard via</th>${X.columns.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${X.index.map((ch,i)=>{const row=X.values[i],mx=Math.max(...row);return`<tr><th scope="row">${esc(ch)}</th>${row.map(v=>`<td class="c${v===mx&&v>0?" peak":""}" style="background:color-mix(in srgb,var(--accent) ${Math.round(v*.55)}%,transparent)">${v}%</td>`).join("")}</tr>`}).join("")}</tbody></table></div></div>`}
+  $("surveySec").innerHTML=`<div class="sech"><h2>What buyers told you</h2><p>Answers from fewer than 5 people are pooled and never shown, because one-off write-ins are where personal details hide.</p></div><div class="dists">${ROLES.map(dist).join("")}</div>${heat}`;
+  $("terrSec").innerHTML=S.plays.length?`<div class="sech"><h2>Messaging territories to test</h2><p>Ranked by the share of buyers each one speaks to.</p></div><div class="card">${S.plays.map((p,i)=>`<div class="terr"><div class="rank">${String(i+1).padStart(2,"0")}</div><div><h3>${esc(p.territory)} <span class="pill ${p.role==="Lead with"?"acc":"mid"}">${p.role}</span></h3><dl><dt>Evidence</dt><dd><mark>${esc(p.evidence)}</mark></dd><dt>Play</dt><dd>${esc(p.message)}</dd></dl></div></div>`).join("")}</div>`:"";
+  $("method").textContent="Method: single-choice survey answers, normalized; small answers pooled. Self-reported data: directionally strong, not a substitute for incrementality testing.";
+  document.getElementById("surveySec").after(document.getElementById("terrSec"));
+}
+
+/* ---------- Brief export ---------- */
+function brief(D){if(!D)return"";const L=[`# Creative brief: ${D.brand}`,""];
+  if(D.kind==="reviews"){L.push(`${D.n} reviews analyzed.`,"","## Why they buy",...D.mo.map(t=>`- ${t.name}: ${t.n} reviews (${pct(t.n/D.n)})`),"","## What almost stopped them",...D.ob.map(t=>`- ${t.name}: ${t.n} reviews`),"","## What goes wrong",...D.pa.map(t=>`- ${t.name}: ${t.n} reviews`),"","## Territories to test");
+    D.terr.forEach((t,i)=>L.push(`${i+1}. **${t.name}** (${t.role}): ${t.msg}`,...t.lang.map(q=>`   > "${q}"`)));
+    if(D.ops.length)L.push("","## Fix before you scale",...D.ops.map(o=>`- ${o.name}: ${o.n} reviews`))}
+  else{L.push(`${D.n} post-purchase survey responses.`,"");ROLES.forEach(k=>{if(!D.dists[k])return;L.push(`## ${ROLE_TITLE[k]}`,...topRows(D.dists[k],5).map(([a,,s])=>`- ${a}: ${pct(s)}`),"")});L.push("## Territories to test",...D.plays.map((p,i)=>`${i+1}. **${p.territory}** (${p.role}): ${p.message} Evidence: ${p.evidence}`))}
+  return L.join("\n")}
+
+/* ---------- State, sources, upload ---------- */
+let mode="reviews",current=null,uploads={reviews:null,survey:null},clientDemo=null,active={reviews:"sample",survey:"sample"};
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),2200)};
+function sources(){const s=[];
+  if(mode==="reviews"){s.push({id:"sample",name:"Larkspur Sleep Co.",meta:"36 reviews",tag:"sample"});if(uploads.reviews)s.push({id:"upload",name:uploads.reviews.name,meta:"your file",tag:"upload"})}
+  else{s.push({id:"sample",name:"Larkspur Sleep Co.",meta:"320 responses",tag:"sample"});if(clientDemo)s.push({id:"client",name:"Client A",meta:"955 responses",tag:"real · anonymized"});if(uploads.survey)s.push({id:"upload",name:uploads.survey.name,meta:"your file",tag:"upload"})}
+  $("sources").innerHTML=s.map(x=>`<button class="chip" data-src="${x.id}" aria-pressed="${active[mode]===x.id}">${esc(x.name)} <small>${x.meta}</small> <span class="tag">${x.tag}</span></button>`).join("")||`<span class="hint">Upload a survey export to begin.</span>`;
+  document.querySelectorAll(".chip").forEach(b=>b.addEventListener("click",()=>{active[mode]=b.dataset.src;run()}))}
+function run(){$("mapper").classList.remove("on");sources();
+  try{if(mode==="reviews"){const src=active.reviews==="upload"&&uploads.reviews?uploads.reviews:null;
+      if(src)current=analyzeReviews(src.rows,src.cols,src.brand);
+      else{const p=Papa.parse($("sample-reviews").textContent.trim(),{header:true,skipEmptyLines:true});current=analyzeReviews(p.data,{text:"review",title:"title",rating:"rating"},"Larkspur Sleep Co.");current.brand="Larkspur Sleep Co. (sample data)"}
+      renderReviews(current)}
+    else{const src=active.survey==="upload"&&uploads.survey?uploads.survey:null;
+      if(src)current=analyzeSurvey(src.rows,src.map,src.brand,src.hide);
+      else if(active.survey==="client"&&clientDemo)current={...clientDemo,kind:"survey",demo:true};
+      else{const p=Papa.parse($("sample-survey").textContent.trim(),{header:true,skipEmptyLines:true});
+        current=analyzeSurvey(p.data,{channel:"How did you first hear about Larkspur?",influence:"What most influenced your decision to buy?",trigger:"What made you decide to buy when you did?",objection:"What was your biggest concern before buying?",timing:"When did you first hear about Larkspur?",payment:"How did you pay?"},"Larkspur Sleep Co. (sample data)","");active.survey="sample"}
+      renderSurvey(current)}}
+  catch(e){$("mapper").classList.add("on");$("mapper").innerHTML=`<p class="err">${esc(e.message)}</p>`}}
+function setMode(m){mode=m;$("tab-reviews").setAttribute("aria-selected",m==="reviews");$("tab-survey").setAttribute("aria-selected",m==="survey");
+  run()}
+$("tab-reviews").onclick=()=>setMode("reviews");$("tab-survey").onclick=()=>setMode("survey");
+$("uploadBtn").onclick=()=>$("file").click();
+$("file").onchange=e=>{if(e.target.files[0])load(e.target.files[0]);e.target.value=""};
+let dragN=0;addEventListener("dragenter",e=>{e.preventDefault();dragN++;$("drop").classList.add("on")});addEventListener("dragleave",()=>{if(--dragN<=0){dragN=0;$("drop").classList.remove("on")}});
+addEventListener("dragover",e=>e.preventDefault());addEventListener("drop",e=>{e.preventDefault();dragN=0;$("drop").classList.remove("on");const f=e.dataTransfer.files[0];if(f)load(f)});
+$("copyBtn").onclick=async()=>{try{await navigator.clipboard.writeText(brief(current));toast("Brief copied as Markdown")}catch{toast("Your browser blocked copying here")}};
+
+function load(file){Papa.parse(file,{header:true,skipEmptyLines:true,complete:res=>{const rows=res.data,cols=res.meta.fields||[];if(!rows.length){toast("That file has no rows");return}
+  const opts=(sel,allowNone)=>(allowNone?`<option value="">(none)</option>`:"")+cols.map(c=>`<option ${c===sel?"selected":""}>${esc(c)}</option>`).join("");
+  const base=file.name.replace(/\.[^.]+$/,"");
+  if(mode==="reviews"){const g={text:findCol(cols,ALIASES.text)||cols[0],title:findCol(cols,ALIASES.title),rating:findCol(cols,ALIASES.rating)};
+    $("mapper").innerHTML=`<h3>${esc(file.name)} · ${rows.length.toLocaleString()} rows</h3><p>Check which columns hold the review and rating, then analyze.</p><div class="mgrid"><label for="m-text">Review text<select id="m-text">${opts(g.text)}</select></label><label for="m-title">Review title<select id="m-title">${opts(g.title,true)}</select></label><label for="m-rating">Star rating<select id="m-rating">${opts(g.rating,true)}</select></label><label for="m-brand">Brand name<input id="m-brand" value="${esc(base)}"></label></div><div class="mrow"><button class="primary" id="m-go">Analyze reviews</button><span class="hint">Emails, phone numbers and links are removed before analysis.</span></div>`;
+    $("mapper").classList.add("on");$("m-go").onclick=()=>{uploads.reviews={name:$("m-brand").value||base,brand:$("m-brand").value||base,rows,cols:{text:$("m-text").value,title:$("m-title").value||null,rating:$("m-rating").value||null}};active.reviews="upload";run()}}
+  else{const g={};GUESS.forEach(([r,re])=>{const c=cols.find(c=>re.test(c)&&!Object.values(g).includes(c));if(c)g[r]=c});
+    $("mapper").innerHTML=`<h3>${esc(file.name)} · ${rows.length.toLocaleString()} rows</h3><p>Match each survey question to a role. Only these columns are read; everything else in the file is ignored.</p><div class="mgrid">${ROLES.map(r=>`<label for="m-${r}">${ROLE_TITLE[r]}<select id="m-${r}">${opts(g[r],true)}</select></label>`).join("")}<label for="m-brand">Report name<input id="m-brand" value="${esc(base)}"></label><label for="m-hide">Hide this brand name in answers<input id="m-hide" placeholder="e.g. Acme"></label></div><div class="mrow"><button class="primary" id="m-go">Analyze survey</button></div>`;
+    $("mapper").classList.add("on");$("m-go").onclick=()=>{const map={};ROLES.forEach(r=>{const v=$("m-"+r).value;if(v)map[r]=v});if(!Object.keys(map).length){toast("Pick at least one question");return}
+      uploads.survey={name:$("m-brand").value||base,brand:$("m-brand").value||base,rows,map,hide:$("m-hide").value.trim()};active.survey="upload";run()}}
+  $("mapper").scrollIntoView({behavior:"smooth",block:"start"})}})}
+
+fetch("demo-client-a.json").then(r=>r.ok?r.json():null).then(j=>{if(j){clientDemo=j;clientDemo.brand="Client A · home health-monitoring device"}}).catch(()=>{}).finally(()=>{if(location.hash==="#survey")setMode("survey");else run()});
+</script>
+</body>
+</html>
